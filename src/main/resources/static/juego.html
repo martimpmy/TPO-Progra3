@@ -2,75 +2,137 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Odisea Galáctica — El juego</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
-  <link rel="stylesheet" href="/css/juego.css?v=4">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Colonia Galáctica</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
+  <link rel="stylesheet" href="/css/juego.css?v=8">
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 </head>
 <body>
-  <canvas id="estrellas" aria-hidden="true"></canvas>
+  <canvas id="lienzo" aria-label="Tu colonia"></canvas>
 
-  <div class="app">
-    <header class="barra">
-      <button id="btnLogo" class="barra__logo" type="button" aria-label="Volver al mapa de niveles">
-        <span aria-hidden="true">🚀</span> Odisea Galáctica
-      </button>
-      <button id="btnSonido" class="icono" type="button" aria-pressed="true" aria-label="Música y sonido">🔊</button>
-      <div class="barra__total" aria-live="polite"><span aria-hidden="true">★</span> <span id="totalEstrellas">0</span><small id="totalMaximo"></small></div>
-      <a class="barra__consola" href="/">Consola técnica</a>
-    </header>
+  <!-- ================= Pantalla de carga ================= -->
+  <div id="pantallaCarga" class="pantalla-carga">
+    <h1 class="logo">Colonia<br>Galáctica</h1>
+    <p id="estadoCarga" class="estado-carga">Preparando tu colonia…</p>
+  </div>
 
-    <!-- ================= MAPA DE NIVELES ================= -->
-    <section id="vistaMapa" class="vista">
-      <div class="portada">
-        <h1>Odisea<br>Galáctica</h1>
-        <p>Resolvé cada puzzle mejor que la computadora de a bordo.</p>
+  <!-- ================= HUD ================= -->
+  <header class="hud">
+    <div class="perfil" title="Nivel de la colonia">
+      <div class="perfil__estrella"><span id="hudNivel">1</span></div>
+      <div class="perfil__xp"><div id="hudXp" class="perfil__xp-relleno"></div><span id="hudXpTexto">0 / 30</span></div>
+    </div>
+    <div class="hud__derecha">
+      <div class="moneda"><span class="moneda__icono" aria-hidden="true">🪙</span><span id="hudMonedas">0</span></div>
+      <button id="btnSonido" class="redondo redondo--chico" type="button" aria-pressed="true" aria-label="Música y sonido">🔊</button>
+    </div>
+  </header>
+
+  <nav class="botonera" aria-label="Accesos">
+    <button id="btnPedidos" class="redondo" type="button"><span aria-hidden="true">📋</span><small>Pedidos</small><i id="marcaPedidos" class="globito" hidden>!</i></button>
+    <button id="btnGranero" class="redondo" type="button"><span aria-hidden="true">🏚️</span><small>Granero</small></button>
+    <a class="redondo redondo--chico" href="/" title="Consola técnica"><span aria-hidden="true">🛠️</span></a>
+  </nav>
+
+  <div id="banda" class="banda" hidden>
+    <span id="bandaTexto"></span>
+    <button id="btnBandaListo" class="boton boton--chico" type="button">Listo</button>
+  </div>
+
+  <div id="popup" class="popup" hidden></div>
+  <div id="tooltip" class="tooltip" hidden></div>
+  <div id="flotantes" class="flotantes" aria-live="polite"></div>
+  <p class="ayuda-camara">Arrastrá para mover · ruedita para acercar · tocá los edificios</p>
+
+  <!-- ================= Granero ================= -->
+  <div id="granero" class="modal" hidden>
+    <div class="panel" role="dialog" aria-labelledby="graneroTitulo">
+      <h3 id="graneroTitulo" class="cinta">Granero</h3>
+      <button class="cerrar" type="button" data-cerrar="granero" aria-label="Cerrar">✕</button>
+      <div class="capacidad">
+        <div class="capacidad__barra"><div id="graneroBarra" class="capacidad__relleno"></div></div>
+        <span id="graneroTexto"></span>
       </div>
-      <p id="estadoCarga" class="estado-carga">Conectando con la base estelar…</p>
-      <div id="mundos" class="mundos"></div>
-    </section>
+      <div id="graneroItems" class="inventario"></div>
+      <button id="btnAmpliar" class="boton boton--oro" type="button"></button>
+    </div>
+  </div>
 
-    <!-- ================= NIVEL ================= -->
-    <section id="vistaNivel" class="vista" hidden>
-      <div class="nivel__barra">
-        <button id="btnVolver" class="icono" type="button" aria-label="Volver al mapa">←</button>
-        <div class="nivel__titulo">
-          <span id="nivelSector" class="nivel__sector"></span>
-          <h2 id="nivelNombre"></h2>
-        </div>
-        <button id="btnDeshacer" class="icono" type="button" aria-label="Deshacer">↶</button>
-        <button id="btnReiniciar" class="icono" type="button" aria-label="Reiniciar nivel">⟲</button>
+  <!-- ================= Fábrica ================= -->
+  <div id="fabrica" class="modal" hidden>
+    <div class="panel" role="dialog" aria-labelledby="fabricaTitulo">
+      <h3 id="fabricaTitulo" class="cinta"></h3>
+      <button class="cerrar" type="button" data-cerrar="fabrica" aria-label="Cerrar">✕</button>
+      <div id="fabricaEstado" class="fabrica-estado"></div>
+      <div id="fabricaRecetas" class="recetas"></div>
+    </div>
+  </div>
+
+  <!-- ================= Tablero de pedidos ================= -->
+  <div id="pedidos" class="modal" hidden>
+    <div class="panel panel--ancho" role="dialog" aria-labelledby="pedidosTitulo">
+      <h3 id="pedidosTitulo" class="cinta">Pedidos</h3>
+      <button class="cerrar" type="button" data-cerrar="pedidos" aria-label="Cerrar">✕</button>
+      <p class="bajada">Juntá lo que pide cada estación y enviáselo en cohete. ¡Si elegís bien la ruta, cobrás más!</p>
+      <div id="listaPedidos" class="lista-pedidos"></div>
+    </div>
+  </div>
+
+  <!-- ================= Minijuego (rutas, carga, red) ================= -->
+  <div id="juego" class="modal" hidden>
+    <div class="panel panel--juego" role="dialog" aria-labelledby="juegoTitulo">
+      <div class="juego__cabecera">
+        <span id="juegoIcono" class="juego__icono"></span>
+        <div class="juego__titulos"><small id="juegoTipo"></small><h3 id="juegoTitulo"></h3></div>
+        <button id="btnReiniciar" class="icono" type="button" aria-label="Reiniciar" title="Reiniciar">⟲</button>
+        <button id="btnCerrarJuego" class="cerrar cerrar--fijo" type="button" aria-label="Cancelar">✕</button>
       </div>
-
-      <p id="nivelObjetivo" class="objetivo"></p>
+      <p id="juegoObjetivo" class="objetivo"></p>
       <div id="indicadores" class="indicadores" aria-live="polite"></div>
-
-      <div class="escena">
-        <div id="escena" class="escena__contenido"></div>
-        <div class="burbuja" aria-live="polite">
-          <span class="burbuja__avatar" aria-hidden="true">🤖</span>
-          <p id="burbujaTexto"></p>
-        </div>
-      </div>
-
-      <div id="resultado" class="resultado" hidden>
-        <div class="resultado__tarjeta" role="dialog" aria-labelledby="resultadoTitulo">
-          <div id="resultadoEstrellas" class="resultado__estrellas"></div>
-          <h3 id="resultadoTitulo"></h3>
-          <p id="resultadoTexto"></p>
-          <div id="resultadoComparacion" class="resultado__comparacion"></div>
-          <div class="resultado__botones">
-            <button id="btnSolucion" class="boton boton--claro" type="button">Ver solución</button>
-            <button id="btnReintentar" class="boton boton--claro" type="button">Reintentar</button>
-            <button id="btnSiguiente" class="boton" type="button">Siguiente nivel</button>
-          </div>
-        </div>
+      <div class="escena"><div id="escena" class="escena__contenido"></div></div>
+      <div class="juego__pie">
+        <span class="juego__robot" aria-hidden="true">🤖</span>
+        <p id="burbujaTexto" class="pista" aria-live="polite"></p>
+        <button id="btnDeshacer" class="icono" type="button" aria-label="Deshacer" title="Deshacer">↶</button>
       </div>
       <button id="btnOcultarSolucion" class="boton boton--flotante" type="button" hidden>Volver al resultado</button>
-    </section>
+    </div>
+  </div>
+
+  <!-- ================= Resultado ================= -->
+  <div id="resultado" class="modal modal--rayos" hidden>
+    <div class="panel panel--resultado" role="dialog" aria-labelledby="resultadoTitulo">
+      <div id="resultadoEstrellas" class="resultado__estrellas"></div>
+      <h3 id="resultadoTitulo" class="cinta"></h3>
+      <div id="resultadoBotin" class="botin"></div>
+      <div id="resultadoComparacion" class="comparacion"></div>
+      <details class="explicacion">
+        <summary>¿Cómo lo resolvió la computadora?</summary>
+        <p id="resultadoTexto"></p>
+      </details>
+      <div class="resultado__botones">
+        <button id="btnSolucion" class="boton boton--azul" type="button">Ver solución</button>
+        <button id="btnReintentar" class="boton boton--azul" type="button">Reintentar</button>
+        <button id="btnContinuar" class="boton" type="button">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Subida de nivel ================= -->
+  <div id="subida" class="modal modal--rayos" hidden>
+    <div class="panel panel--resultado" role="dialog" aria-labelledby="subidaTitulo">
+      <div class="medalla-nivel"><span id="subidaNivel">2</span></div>
+      <h3 id="subidaTitulo" class="cinta">¡Subiste de nivel!</h3>
+      <div id="subidaDesbloqueos" class="desbloqueos"></div>
+      <button id="btnSubidaOk" class="boton boton--grande" type="button">¡Genial!</button>
+    </div>
   </div>
 
   <div id="avisos" class="avisos" aria-live="assertive"></div>
-  <script src="/js/juego.js?v=3"></script>
+  <script type="module" src="/js/juego.js?v=7"></script>
 </body>
 </html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Odisea Galáctica</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
+  <link rel="stylesheet" href="/css/juego.css?v=7">
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="lienzo" aria-label="Galaxia en 3D"></canvas>
+  <div id="destello" class="destello" aria-hidden="true"></div>
+
+  <!-- ================= Pantalla de carga ================= -->
+  <div id="pantallaCarga" class="pantalla-carga">
+    <h1 class="logo">Odisea<br>Galáctica</h1>
+    <p id="estadoCarga" class="estado-carga">Conectando con la base estelar…</p>
+  </div>
+
+  <!-- ================= HUD superior ================= -->
+  <header class="hud">
+    <div class="perfil" aria-label="Nivel de comandante">
+      <div class="perfil__nivel" id="hudNivel">1</div>
+      <div class="perfil__xp">
+        <div class="perfil__xp-relleno" id="hudXp"></div>
+        <span id="hudXpTexto">0 / 60</span>
+      </div>
+    </div>
+    <div class="racha" id="hudRacha" hidden title="Racha de contratos perfectos">🔥 <span id="hudRachaTexto">0</span></div>
+    <div class="moneda" aria-live="polite"><span class="moneda__icono" aria-hidden="true">🪙</span><span id="hudMonedas">0</span></div>
+    <button id="btnMapa" class="icono icono--chico" type="button" aria-pressed="false" aria-label="Vista de mapa (M)" title="Vista de mapa (M)">🗺️</button>
+    <button id="btnSonido" class="icono icono--chico" type="button" aria-pressed="true" aria-label="Música y sonido">🔊</button>
+  </header>
+
+  <!-- ================= Panel de contratos (vuelo libre) ================= -->
+  <aside id="panelContratos" class="panel-contratos">
+    <div class="panel-contratos__titulo">
+      <h2>Contratos</h2>
+      <button id="btnRenovar" class="boton boton--chico boton--azul" type="button" title="Pedir otros contratos">🔄</button>
+    </div>
+    <p class="panel-contratos__ayuda">Tocá uno para fijar el rumbo. Volá hasta el planeta y apretá <kbd>E</kbd>.</p>
+    <div id="contratos" class="contratos"></div>
+    <div id="proximoDesbloqueo" class="proximo" hidden></div>
+  </aside>
+
+  <!-- ================= HUD de misión ================= -->
+  <section id="hudMision" class="hud-mision" hidden>
+    <div class="hud-mision__barra">
+      <div class="hud-mision__titulo">
+        <span id="misionTipo" class="etiqueta"></span>
+        <h2 id="misionNombre"></h2>
+      </div>
+      <div id="reloj" class="reloj" role="timer" aria-label="Tiempo restante">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <circle class="reloj__fondo" cx="24" cy="24" r="19"></circle>
+          <circle id="relojArco" class="reloj__arco" cx="24" cy="24" r="19"></circle>
+        </svg>
+        <span id="relojTexto">0</span>
+      </div>
+    </div>
+    <p id="misionObjetivo" class="objetivo"></p>
+    <div id="indicadores" class="indicadores" aria-live="polite"></div>
+  </section>
+
+  <div id="pieMision" class="pie-mision" hidden>
+    <button id="btnAbandonar" class="icono icono--rojo" type="button" aria-label="Abandonar contrato" title="Abandonar">✕</button>
+    <p id="burbujaTexto" class="pista" aria-live="polite"></p>
+    <button id="btnAyuda" class="icono icono--violeta" type="button" aria-label="Cómo se juega" title="Cómo se juega">?</button>
+    <button id="btnDeshacer" class="icono" type="button" aria-label="Deshacer (Z)" title="Deshacer (Z)">↶</button>
+  </div>
+
+  <!-- Acción disponible al acercarse a un planeta -->
+  <button id="accion" class="accion" type="button" hidden><kbd>E</kbd><span id="accionTexto"></span></button>
+
+  <!-- Ayuda de controles -->
+  <details id="controles" class="controles" open>
+    <summary>🎮 Controles</summary>
+    <ul>
+      <li><kbd>W</kbd>/<kbd>↑</kbd> acelerar · <kbd>S</kbd>/<kbd>↓</kbd> frenar</li>
+      <li><kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> girar</li>
+      <li><kbd>Espacio</kbd> subir · <kbd>C</kbd> bajar</li>
+      <li><kbd>Shift</kbd> turbo · <kbd>M</kbd> mapa</li>
+      <li><kbd>E</kbd> aterrizar · <kbd>Z</kbd> deshacer</li>
+    </ul>
+  </details>
+
+  <!-- Controles táctiles -->
+  <div id="pad" class="pad" aria-hidden="true">
+    <div class="pad__grupo">
+      <button type="button" data-tecla="ArrowLeft">◀</button>
+      <button type="button" data-tecla="ArrowRight">▶</button>
+    </div>
+    <div class="pad__grupo">
+      <button type="button" data-tecla="KeyC">⤓</button>
+      <button type="button" data-tecla="Space">⤒</button>
+      <button type="button" data-tecla="ArrowUp" class="pad__acelerar">🚀</button>
+    </div>
+  </div>
+
+  <button id="btnOcultarSolucion" class="boton boton--flotante" type="button" hidden>Volver al resultado</button>
+
+  <!-- ================= Base Solar: hangar y bitácora ================= -->
+  <div id="base" class="modal" hidden>
+    <div class="tarjeta-modal tarjeta-modal--ancha" role="dialog" aria-labelledby="baseTitulo">
+      <div class="tarjeta-modal__medalla">🏠</div>
+      <h3 id="baseTitulo" class="cinta">Base Solar</h3>
+      <div class="pestanas" role="tablist">
+        <button class="pestanas__boton" type="button" role="tab" data-pestana="pestHangar" aria-selected="true">🛠️ Hangar</button>
+        <button class="pestanas__boton" type="button" role="tab" data-pestana="pestBitacora" aria-selected="false">🏆 Bitácora</button>
+      </div>
+      <div id="pestHangar" class="pestana">
+        <p class="bajada">Gastá tus monedas en mejoras para la nave.</p>
+        <div id="mejoras" class="mejoras"></div>
+      </div>
+      <div id="pestBitacora" class="pestana" hidden>
+        <div id="estadisticas" class="estadisticas"></div>
+        <h4 class="subtitulo">Rivales</h4>
+        <div id="dominio" class="dominio"></div>
+        <h4 class="subtitulo">Logros</h4>
+        <div id="logros" class="logros"></div>
+        <div class="bitacora__pie">
+          <a class="boton boton--chico boton--azul" href="/">🛠️ Consola técnica</a>
+          <button id="btnBorrar" class="boton boton--chico boton--rojo" type="button">Borrar progreso</button>
+        </div>
+      </div>
+      <button id="btnCerrarBase" class="boton boton--grande" type="button">¡A volar!</button>
+    </div>
+  </div>
+
+  <!-- ================= Bodega (contrato de carga) ================= -->
+  <div id="bodegaModal" class="modal modal--bodega" hidden>
+    <div class="tarjeta-modal tarjeta-modal--ancha tarjeta-modal--bodega" role="dialog" aria-label="Bodega">
+      <div id="bodegaContenido"></div>
+    </div>
+  </div>
+
+  <!-- ================= Tutorial ================= -->
+  <div id="tutorial" class="modal" hidden>
+    <div class="tarjeta-modal" role="dialog" aria-labelledby="tutorialTitulo">
+      <div id="tutorialIcono" class="tarjeta-modal__medalla"></div>
+      <h3 id="tutorialTitulo" class="cinta"></h3>
+      <ol id="tutorialPasos" class="pasos"></ol>
+      <p id="tutorialRival" class="rival"></p>
+      <button id="btnEmpezar" class="boton boton--grande" type="button">¡A jugar!</button>
+    </div>
+  </div>
+
+  <!-- ================= Resultado ================= -->
+  <div id="resultado" class="modal modal--rayos" hidden>
+    <div class="tarjeta-modal" role="dialog" aria-labelledby="resultadoTitulo">
+      <div id="resultadoEstrellas" class="resultado__estrellas"></div>
+      <h3 id="resultadoTitulo" class="cinta"></h3>
+      <div id="resultadoBotin" class="botin"></div>
+      <div id="resultadoComparacion" class="comparacion"></div>
+      <details class="explicacion">
+        <summary>¿Cómo lo resolvió la computadora?</summary>
+        <p id="resultadoTexto"></p>
+      </details>
+      <div class="resultado__botones">
+        <button id="btnSolucion" class="boton boton--azul" type="button">Ver solución</button>
+        <button id="btnReintentar" class="boton boton--azul" type="button">Reintentar</button>
+        <button id="btnContinuar" class="boton" type="button">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Subida de nivel ================= -->
+  <div id="subida" class="modal modal--rayos" hidden>
+    <div class="tarjeta-modal" role="dialog" aria-labelledby="subidaTitulo">
+      <div class="tarjeta-modal__medalla tarjeta-modal__medalla--nivel" id="subidaNivel">2</div>
+      <h3 id="subidaTitulo" class="cinta">¡Subiste de nivel!</h3>
+      <div id="subidaDesbloqueos" class="desbloqueos"></div>
+      <button id="btnSubidaOk" class="boton boton--grande" type="button">¡Genial!</button>
+    </div>
+  </div>
+
+  <div id="avisos" class="avisos" aria-live="assertive"></div>
+  <script type="module" src="/js/juego.js?v=6"></script>
+</body>
+</html>

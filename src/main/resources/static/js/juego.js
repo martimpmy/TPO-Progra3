@@ -1,5 +1,8 @@
-// Odisea Galáctica — puzzle por niveles.
-// El jugador resuelve cada nivel; la API resuelve lo mismo con el algoritmo del TPO y eso define las estrellas.
+import * as THREE from "three";
+
+// Colonia Galáctica — granja espacial estilo Hay Day.
+// Los envíos, la nave mercante y la red estelar son minijuegos: el jugador los resuelve y la API resuelve lo mismo
+// con el algoritmo del TPO; la comparación define el pago.
 // Ningún algoritmo del TPO corre en el navegador: acá solo hay interacción, animación y sonido.
 "use strict";
 
@@ -41,8 +44,8 @@ function svg(etiqueta, atributos = {}, texto) {
     return el;
 }
 
-function avisar(mensaje) {
-    const aviso = crear("div", "aviso", mensaje);
+function avisar(mensaje, tipo = "error") {
+    const aviso = crear("div", `aviso aviso--${tipo}`, mensaje);
     $("avisos").appendChild(aviso);
     setTimeout(() => aviso.remove(), 6000);
 }
@@ -56,12 +59,6 @@ function leer(clave, porDefecto) {
 }
 function guardar(clave, valor) {
     try { localStorage.setItem(clave, JSON.stringify(valor)); } catch (e) { /* sin almacenamiento */ }
-}
-
-/** 3 estrellas si iguala al óptimo, 2 si queda a menos del 10 %, 1 si al menos completó el nivel. */
-function calificar(eficiencia) {
-    const e = Math.max(0, Math.min(1, eficiencia));
-    return e >= 0.9999 ? 3 : e >= 0.9 ? 2 : 1;
 }
 
 /* =============================== Sonido (Web Audio, sin archivos) =============================== */
@@ -204,6 +201,10 @@ const sonido = (() => {
             for (const [k, m] of [[0, 84], [1, 88], [2, 91]].slice(0, 1)) nota(m + i * 4, t + k * 0.05, 0.6, { tipo: "triangle", volumen: 0.35, destino: efectos, ataque: 0.005 });
             nota(96 + i * 4, t, 0.35, { tipo: "sine", volumen: 0.18, destino: efectos, ataque: 0.005 });
         }),
+        moneda: () => efecto((t) => {
+            nota(88, t, 0.12, { tipo: "square", volumen: 0.1, destino: efectos, ataque: 0.004 });
+            nota(95, t + 0.07, 0.3, { tipo: "square", volumen: 0.1, destino: efectos, ataque: 0.004 });
+        }),
         exito: () => efecto((t) => [72, 76, 79, 84].forEach((m, i) => nota(m, t + i * 0.09, 0.4, { tipo: "triangle", volumen: 0.3, destino: efectos, ataque: 0.005 }))),
         despegue: () => efecto((t) => {
             const largo = 1.2;
@@ -229,35 +230,6 @@ const sonido = (() => {
     };
 })();
 
-/* =============================== Fondo de estrellas =============================== */
-
-function iniciarEstrellas() {
-    const lienzo = $("estrellas");
-    const g = lienzo.getContext("2d");
-    let puntos = [];
-    function ajustar() {
-        const escala = window.devicePixelRatio || 1;
-        lienzo.width = innerWidth * escala;
-        lienzo.height = innerHeight * escala;
-        g.setTransform(escala, 0, 0, escala, 0, 0);
-        puntos = Array.from({ length: 180 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, z: 0.3 + Math.random() * 1.3, f: Math.random() * 6.3 }));
-    }
-    function dibujar(t) {
-        g.clearRect(0, 0, innerWidth, innerHeight);
-        for (const p of puntos) {
-            if (!sinAnimacion) { p.x -= 0.07 * p.z; if (p.x < 0) { p.x = innerWidth; p.y = Math.random() * innerHeight; } }
-            g.fillStyle = `rgba(215, 228, 255, ${sinAnimacion ? 0.7 : 0.45 + 0.4 * Math.sin(t / 900 + p.f)})`;
-            g.beginPath();
-            g.arc(p.x, p.y, p.z, 0, 6.3);
-            g.fill();
-        }
-        if (!sinAnimacion) requestAnimationFrame(dibujar);
-    }
-    ajustar();
-    addEventListener("resize", () => { ajustar(); if (sinAnimacion) dibujar(0); });
-    requestAnimationFrame(dibujar);
-}
-
 /* =============================== Datos del grafo =============================== */
 
 const datos = {
@@ -270,56 +242,7 @@ const datos = {
 const nombre = (id) => datos.nombre.get(id) || id;
 const costoRuta = (a, b) => datos.vecinos.get(a).find((v) => v.id === b).costo;
 
-/* =============================== Niveles =============================== */
-
-const MUNDOS = [
-    {
-        id: "saltos", nombre: "Saltos de emergencia", icono: "🚀", color: "#3ee6ff", algoritmo: "Dijkstra",
-        descripcion: "Llegá a destino con el combustible justo.",
-        niveles: [
-            { id: "s1", tipo: "viaje", origen: "SOL", destino: "SIRIUS", margen: 1.6 },
-            { id: "s2", tipo: "viaje", origen: "ALPHA", destino: "NOVA", margen: 1.3 },
-            { id: "s3", tipo: "viaje", origen: "SOL", destino: "CITADEL", margen: 1.15 }
-        ]
-    },
-    {
-        id: "seguras", nombre: "Rutas seguras", icono: "🛡️", color: "#b49bff", algoritmo: "Backtracking",
-        descripcion: "Combustible y saltos limitados a la vez.",
-        niveles: [
-            { id: "b1", tipo: "segura", origen: "SOL", destino: "CITADEL", maxCosto: 70, maxSaltos: 4 },
-            { id: "b2", tipo: "segura", origen: "SOL", destino: "CITADEL", maxCosto: 56, maxSaltos: 5 }
-        ]
-    },
-    {
-        id: "bodega", nombre: "Bodega", icono: "📦", color: "#ffc24f", algoritmo: "Mochila 0/1",
-        descripcion: "El mayor valor sin pasarte de peso.",
-        niveles: [
-            { id: "c1", tipo: "carga", capacidad: 10, lotes: [["Cristal de Taquiones", 6, 66], ["Núcleo de Plasma", 5, 50], ["Aleación de Titanio", 5, 50]] },
-            { id: "c2", tipo: "carga", capacidad: 12, lotes: [["Lingote de Iridio", 7, 84], ["Hielo de Europa", 6, 66], ["Chip Cuántico", 6, 66], ["Polvo de Estrella", 2, 14]] },
-            { id: "c3", tipo: "carga", capacidad: 20, lotes: [["Fragmento de Antimateria", 3, 45], ["Cristal de Taquiones", 9, 108], ["Lingote de Iridio", 8, 88], ["Núcleo de Plasma", 6, 60], ["Aleación de Titanio", 6, 60], ["Celdas de Helio-3", 4, 32], ["Esporas de Kepler", 5, 35]] }
-        ]
-    },
-    {
-        id: "balizas", nombre: "Red de balizas", icono: "📡", color: "#5cf29a", algoritmo: "Kruskal",
-        descripcion: "Conectá todas las estaciones al menor costo.",
-        niveles: [{ id: "m1", tipo: "red" }]
-    },
-    {
-        id: "reparto", nombre: "Reparto", icono: "🧭", color: "#ff7fb0", algoritmo: "Branch & Bound",
-        descripcion: "El mejor orden para entregar y volver.",
-        niveles: [
-            { id: "r1", tipo: "reparto", base: "SOL", paradas: ["ALPHA", "VEGA", "KEPLER"] },
-            { id: "r2", tipo: "reparto", base: "SOL", paradas: ["VEGA", "NOVA", "CITADEL", "SIRIUS", "ORION"] }
-        ]
-    }
-];
-const NIVELES = MUNDOS.flatMap((m) => m.niveles.map((n, i) => ({ ...n, mundo: m, numero: i + 1 })));
-
-let progreso = leer("odisea.progreso", {});
-const estrellasDe = (id) => progreso[id] || 0;
-const desbloqueado = (i) => i === 0 || estrellasDe(NIVELES[i - 1].id) > 0;
-
-/* =============================== Mapa estelar (planetas) =============================== */
+/* =============================== Mapa estelar de los minijuegos =============================== */
 
 const POSICIONES = {
     SOL: [400, 62], ALPHA: [185, 155], SIRIUS: [615, 155], VEGA: [245, 275],
@@ -460,7 +383,7 @@ function crearMapa(contenedor, { alElegirPlaneta, alElegirCarril } = {}) {
     };
 }
 
-/* =============================== Tipos de nivel =============================== */
+/* =============================== Mecánicas de los minijuegos =============================== */
 
 /** Viaje de A a B (Dijkstra) o con doble límite (Backtracking). */
 function nivelViaje(def) {
@@ -522,7 +445,7 @@ function nivelViaje(def) {
             const mejor = conLimites ? rutasValidas[0].costoTotal : optimo.consumoTotal;
             return terminar({
                 exito: true,
-                estrellas: calificar(mejor / gastado),
+                eficiencia: mejor / gastado,
                 titulo: gastado === mejor ? "¡Ruta perfecta!" : "¡Llegaste!",
                 texto: conLimites
                     ? `Había ${rutasValidas.length} rutas que cumplían los dos límites. El backtracking las encontró explorando ${metricas.nodosExploradosConPoda} nodos en lugar de ${metricas.nodosExploradosSinPoda}, gracias a la poda.`
@@ -585,7 +508,7 @@ function nivelViaje(def) {
 function nivelCarga(def) {
     const COLORES = ["#ff7a3d", "#3ee6ff", "#b49bff", "#5cf29a", "#ffc24f", "#ff6fb8", "#7fd6ff"];
     const ICONOS = { "Cristal de Taquiones": "💎", "Núcleo de Plasma": "🔮", "Aleación de Titanio": "🔩", "Fragmento de Antimateria": "⚛️", "Lingote de Iridio": "🪙", "Celdas de Helio-3": "🔋", "Polvo de Estrella": "✨", "Hielo de Europa": "🧊", "Esporas de Kepler": "🧬", "Chip Cuántico": "💾" };
-    const lotes = def.lotes.map(([n, peso, valor], i) => ({ nombre: n, peso, valor, color: COLORES[i % COLORES.length], icono: ICONOS[n] || "📦" }));
+    const lotes = def.lotes.map(([n, peso, valor], i) => ({ nombre: n, peso, valor, color: COLORES[i % COLORES.length], icono: ICONOS[n] || iconoDeLote(n) || "📦" }));
     let cargados = [];
     let cajas, casco, boton, contenedorNave;
     let cerrado = false;
@@ -637,7 +560,8 @@ function nivelCarga(def) {
         const leGanoAlVoraz = mio > voraz.valorTotalObtenido;
         terminar({
             exito: true,
-            estrellas: calificar(mio / mejor),
+            eficiencia: mio / mejor,
+            cargados: cargados.map((l) => l.nombre),
             titulo: mio === mejor ? "¡Carga perfecta!" : "¡Despegaste!",
             texto: (leGanoAlVoraz ? "¡Le ganaste al algoritmo voraz! " : "")
                 + (voraz.valorTotalObtenido < mejor
@@ -753,7 +677,7 @@ function nivelRed() {
             const mio = costo();
             terminar({
                 exito: true,
-                estrellas: calificar(r.costoTotalMST / mio),
+                eficiencia: r.costoTotalMST / mio,
                 titulo: mio === r.costoTotalMST ? "¡Red perfecta!" : "¡Red conectada!",
                 texto: "Kruskal ordena los carriles del más barato al más caro y tiende cada uno salvo que cierre un ciclo (lo detecta con Union-Find).",
                 comparacion: [["Tu red", `${mio} CA`, "jugador"], ["Kruskal", `${r.costoTotalMST} CA`, "maquina"]],
@@ -766,7 +690,7 @@ function nivelRed() {
 
     let ayudaExtra = null;
     return {
-        objetivo: "Tendé balizas en los carriles hasta comunicar las ocho estaciones, gastando lo menos posible.",
+        objetivo: "Tendé balizas en los carriles hasta comunicar todas las estaciones, gastando lo menos posible.",
         montar(escena) {
             elegidos = [];
             mapa = crearMapa(escena, { alElegirCarril: elegir });
@@ -777,7 +701,7 @@ function nivelRed() {
             { nombre: "Costo de la red", valor: `${costo()} CA` }
         ],
         ayuda: () => ayudaExtra || (elegidos.length === 0
-            ? "Tocá un carril (la línea o su número) para tender una baliza. Con 7 balizas bien puestas quedan las 8 estaciones comunicadas."
+            ? `Tocá un carril (la línea o su número) para tender una baliza. Con ${ids().length - 1} balizas bien puestas quedan todas las estaciones comunicadas.`
             : "Tocá una baliza tendida para quitarla."),
         puedeDeshacer: () => !cerrado && elegidos.length > 0,
         deshacer() { elegidos.pop(); ayudaExtra = null; refrescar(); }
@@ -827,7 +751,7 @@ function nivelReparto(def) {
                 const m = r.metricas;
                 return terminar({
                     exito: true,
-                    estrellas: calificar(r.costoMinimoTotal / gastado),
+                    eficiencia: r.costoMinimoTotal / gastado,
                     titulo: gastado === r.costoMinimoTotal ? "¡Reparto perfecto!" : "¡Entregas completas!",
                     texto: `Branch & Bound probó ${numero(m.nodosGenerados)} de ${numero(m.nodosArbolCompleto)} recorridos posibles: descartó ramas enteras con una cota optimista (${m.podaEfectiva} de poda).`,
                     comparacion: [["Tu recorrido", `${gastado} CA`, "jugador"], ["Branch & Bound", `${r.costoMinimoTotal} CA`, "maquina"]],
@@ -877,64 +801,1086 @@ function nivelReparto(def) {
     };
 }
 
-const TIPOS = { viaje: nivelViaje, segura: nivelViaje, carga: nivelCarga, red: nivelRed, reparto: nivelReparto };
+/* =============================== Azar y preparación de la ruta segura =============================== */
 
-/* =============================== Pantallas =============================== */
-
-let nivelActual = -1;
-let controlador = null;
-let resultado = null;
-
-function mostrar(vista) {
-    $("vistaMapa").hidden = vista !== "mapa";
-    $("vistaNivel").hidden = vista !== "nivel";
-    window.scrollTo({ top: 0 });
+const azar = (n) => Math.floor(Math.random() * n);
+const unoDe = (lista) => lista[azar(lista.length)];
+function mezclar(lista) {
+    const copia = [...lista];
+    for (let i = copia.length - 1; i > 0; i--) { const j = azar(i + 1); [copia[i], copia[j]] = [copia[j], copia[i]]; }
+    return copia;
 }
 
-function actualizarTotal() {
-    const total = NIVELES.reduce((s, n) => s + estrellasDe(n.id), 0);
-    $("totalEstrellas").textContent = total;
-    $("totalMaximo").textContent = ` / ${NIVELES.length * 3}`;
+/** Un par origen-destino que no sea vecino directo; en niveles altos, de los más lejanos. */
+function parLejano() {
+    const ids = [...datos.nombre.keys()];
+    const pares = [];
+    for (const a of ids) for (const b of ids) {
+        if (a !== b && !datos.vecinos.get(a).some((v) => v.id === b)) pares.push([a, b, datos.distancia.get(a).get(b)]);
+    }
+    if (!pares.length) { const [a, b] = mezclar(ids); return [a, b]; }
+    pares.sort((x, y) => y[2] - x[2]);
+    const tope = jugador.nivel >= 3 ? Math.max(1, Math.ceil(pares.length / 2)) : pares.length;
+    const [a, b] = unoDe(pares.slice(0, tope));
+    return [a, b];
 }
 
-function estrellitas(n) {
-    const caja = crear("span", "nivel-boton__estrellas");
-    for (let i = 0; i < 3; i++) caja.appendChild(crear("span", i < n ? "on" : "off", "★"));
-    return caja;
+/** Ajustes que necesitan consultar la API antes de jugar (límites de la ruta segura). */
+async function prepararDef(def, tipo) {
+    if (tipo !== "segura") return;
+    const opt = await api(`/api/navegacion/dijkstra?origen=${def.origen}&destino=${def.destino}`);
+    const saltosOpt = opt.caminoIds.length - 1;
+    const intentos = [];
+    // Primero, un desafío real: menos saltos que la ruta más barata (si existe alguna ruta así).
+    if (saltosOpt >= 3) intentos.push({ maxSaltos: saltosOpt - 1, maxCosto: Math.ceil(opt.consumoTotal * def.holgura * 1.2) });
+    // Siempre factible: la propia ruta de Dijkstra cumple estos límites.
+    intentos.push({ maxSaltos: saltosOpt, maxCosto: Math.ceil(opt.consumoTotal * def.holgura) });
+    for (const p of intentos) {
+        try {
+            const r = await api(`/api/navegacion/rutas-seguras?origen=${def.origen}&destino=${def.destino}&maxCosto=${p.maxCosto}&maxSaltos=${p.maxSaltos}`);
+            if (r.rutasValidas && r.rutasValidas.length) { Object.assign(def, p); return; }
+        } catch (e) { /* se prueba el siguiente */ }
+    }
+    Object.assign(def, intentos[intentos.length - 1]);
 }
 
-function dibujarMapaDeNiveles() {
-    actualizarTotal();
-    const siguiente = NIVELES.findIndex((n, i) => desbloqueado(i) && estrellasDe(n.id) === 0);
-    $("mundos").replaceChildren(...MUNDOS.map((m) => {
-        const tarjeta = crear("section", "mundo");
-        tarjeta.style.setProperty("--color-mundo", m.color);
-        const cabecera = crear("div", "mundo__cabecera");
-        const ganadas = m.niveles.reduce((s, n) => s + estrellasDe(n.id), 0);
-        const texto = crear("div");
-        texto.append(crear("h2", null, m.nombre), crear("p", null, `${m.descripcion} · ${m.algoritmo}`));
-        cabecera.append(crear("span", "mundo__icono", m.icono), texto, crear("span", "mundo__estrellas", `★ ${ganadas}/${m.niveles.length * 3}`));
-        const fila = crear("div", "niveles");
-        m.niveles.forEach((n, k) => {
-            const i = NIVELES.findIndex((x) => x.id === n.id);
-            if (k > 0) fila.appendChild(crear("span", "niveles__conector"));
-            const boton = crear("button", "nivel-boton" + (i === siguiente ? " nivel-boton--siguiente" : ""), desbloqueado(i) ? String(k + 1) : "🔒");
-            boton.type = "button";
-            boton.disabled = !desbloqueado(i) || !datos.grafo;
-            boton.setAttribute("aria-label", `${m.nombre}, nivel ${k + 1}${desbloqueado(i) ? `, ${estrellasDe(n.id)} estrellas` : ", bloqueado"}`);
-            boton.appendChild(estrellitas(estrellasDe(n.id)));
-            boton.addEventListener("click", () => { sonido.clic(); abrirNivel(i); });
-            fila.appendChild(boton);
+/* =============================== Catálogo de la colonia =============================== */
+
+const PRODUCTOS = {
+    trigo: { nombre: "Trigo estelar", icono: "🌾", nivel: 1, tiempo: 15, precio: 3, peso: 1, xp: 1, cultivo: true },
+    cristal: { nombre: "Cristal de cuarzo", icono: "💎", nivel: 1, tiempo: 30, precio: 6, peso: 2, xp: 2, cultivo: true },
+    hongo: { nombre: "Hongo lunar", icono: "🍄", nivel: 2, tiempo: 45, precio: 9, peso: 1, xp: 3, cultivo: true },
+    pan: { nombre: "Pan estelar", icono: "🍞", nivel: 1, tiempo: 20, precio: 14, peso: 2, xp: 3, fabrica: "horno", receta: { trigo: 3 } },
+    torta: { nombre: "Torta de hongos", icono: "🥧", nivel: 3, tiempo: 35, precio: 30, peso: 3, xp: 6, fabrica: "horno", receta: { trigo: 2, hongo: 2 } },
+    lingote: { nombre: "Lingote de cuarzo", icono: "🧱", nivel: 2, tiempo: 40, precio: 20, peso: 4, xp: 5, fabrica: "refineria", receta: { cristal: 2 } },
+    joya: { nombre: "Joya estelar", icono: "💍", nivel: 4, tiempo: 60, precio: 48, peso: 1, xp: 9, fabrica: "refineria", receta: { lingote: 1, cristal: 2 } },
+    elixir: { nombre: "Elixir lunar", icono: "🧪", nivel: 3, tiempo: 50, precio: 34, peso: 2, xp: 7, fabrica: "laboratorio", receta: { hongo: 2, cristal: 1 } }
+};
+const FABRICAS = {
+    horno: { nombre: "Horno solar", nivel: 1 },
+    refineria: { nombre: "Refinería", nivel: 2 },
+    laboratorio: { nombre: "Laboratorio", nivel: 3 }
+};
+const MINIJUEGOS = {
+    envio: { nombre: "Envío", icono: "🚀", algoritmo: "Dijkstra", nivel: 1 },
+    carga: { nombre: "Nave mercante", icono: "🛸", algoritmo: "Mochila 0/1", nivel: 2 },
+    segura: { nombre: "Envío frágil", icono: "🛡️", algoritmo: "Backtracking", nivel: 3 },
+    reparto: { nombre: "Crucero de reparto", icono: "🧭", algoritmo: "Branch & Bound", nivel: 4 },
+    red: { nombre: "Red estelar", icono: "📡", algoritmo: "Kruskal", nivel: 5 }
+};
+const GRADOS = [
+    { id: "perfecto", nombre: "¡PERFECTO!", minimo: 0.9999, estrellas: 3, factor: 1.5 },
+    { id: "excelente", nombre: "¡Excelente!", minimo: 0.9, estrellas: 2, factor: 1.15 },
+    { id: "bien", nombre: "Bien hecho", minimo: 0, estrellas: 1, factor: 0.8 }
+];
+const BASE = "SOL";
+const PARCELAS = 6;
+const ESPERA_MERCANTE = 90 * 1000;
+const ESPERA_RED = 5 * 60 * 1000;
+const xpParaNivel = (n) => 30 + (n - 1) * 40;
+const iconoDeLote = (texto) => Object.values(PRODUCTOS).find((p) => texto.startsWith(p.nombre))?.icono;
+
+/* =============================== Estado del jugador =============================== */
+
+const ahora = () => Date.now();
+const estadoInicial = () => ({
+    nivel: 1, xp: 0, monedas: 40, capacidad: 40,
+    inventario: { trigo: 6, cristal: 2 },
+    parcelas: Array.from({ length: PARCELAS }, () => null),
+    fabricas: {}, pedidos: [], mercante: ahora() + 45 * 1000, red: 0,
+    stats: { pedidos: 0, perfectos: 0 }
+});
+let jugador = { ...estadoInicial(), ...leer("colonia.jugador", {}) };
+if (!Array.isArray(jugador.parcelas) || jugador.parcelas.length !== PARCELAS) jugador.parcelas = estadoInicial().parcelas;
+const guardarJugador = () => guardar("colonia.jugador", jugador);
+
+const cantidad = (id) => jugador.inventario[id] || 0;
+const ocupado = () => Object.values(jugador.inventario).reduce((s, n) => s + n, 0);
+const libre = () => jugador.capacidad - ocupado();
+const tiene = (receta) => Object.entries(receta).every(([id, n]) => cantidad(id) >= n);
+function agregar(id, n = 1) { jugador.inventario[id] = cantidad(id) + n; }
+function quitar(receta) { for (const [id, n] of Object.entries(receta)) jugador.inventario[id] = cantidad(id) - n; }
+const progreso = (inicio, segundos) => Math.min(1, (ahora() - inicio) / (segundos * 1000));
+const restante = (inicio, segundos) => Math.max(0, Math.ceil((inicio + segundos * 1000 - ahora()) / 1000));
+function reloj(seg) { const m = Math.floor(seg / 60), s = seg % 60; return m ? `${m}:${String(s).padStart(2, "0")}` : `${s}s`; }
+const desbloqueado = (cosa) => cosa.nivel <= jugador.nivel;
+
+/* =============================== Pedidos =============================== */
+
+function generarPedido() {
+    const n = jugador.nivel;
+    const tipos = ["envio", "envio"];
+    if (n >= MINIJUEGOS.segura.nivel) tipos.push("segura");
+    if (n >= MINIJUEGOS.reparto.nivel) tipos.push("reparto");
+    const tipo = unoDe(tipos);
+    const disponibles = Object.keys(PRODUCTOS).filter((p) => desbloqueado(PRODUCTOS[p]));
+    const variedad = tipo === "reparto" ? Math.min(3, disponibles.length) : 1 + azar(Math.min(3, 1 + Math.floor(n / 2)));
+    const items = {};
+    for (const p of mezclar(disponibles).slice(0, variedad)) items[p] = 1 + azar(PRODUCTOS[p].cultivo ? 4 : 2);
+    const valor = Object.entries(items).reduce((s, [p, q]) => s + PRODUCTOS[p].precio * q, 0);
+    const xp = Object.entries(items).reduce((s, [p, q]) => s + PRODUCTOS[p].xp * q, 0);
+    const estaciones = [...datos.nombre.keys()].filter((id) => id !== BASE);
+    const lejanas = estaciones.filter((id) => !datos.vecinos.get(BASE).some((v) => v.id === id));
+    const pedido = { id: Math.random().toString(36).slice(2), tipo, items, monedas: Math.round(valor * 1.5 + 6), xp: Math.round(xp * 1.6 + 3) };
+    if (tipo === "reparto") {
+        pedido.paradas = mezclar(estaciones).slice(0, 3);
+        pedido.monedas = Math.round(pedido.monedas * 1.4);
+        pedido.xp = Math.round(pedido.xp * 1.4);
+    } else {
+        pedido.destino = unoDe(lejanas.length ? lejanas : estaciones);
+    }
+    return pedido;
+}
+function llenarPedidos() {
+    while (jugador.pedidos.length < 3) jugador.pedidos.push(generarPedido());
+}
+const pedidoListo = (p) => tiene(p.items);
+
+/* =============================== Granja 3D =============================== */
+
+const TIERRA = "#9a6234";
+function crearGranja() {
+    const lienzo = $("lienzo");
+    const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+
+    const escena = new THREE.Scene();
+    {   // Cielo: degradé violeta con estrellas, dibujado en un canvas
+        const c = document.createElement("canvas");
+        c.width = 32; c.height = 512;
+        const g = c.getContext("2d");
+        const d = g.createLinearGradient(0, 0, 0, 512);
+        d.addColorStop(0, "#1b0f52"); d.addColorStop(0.55, "#4a2a9e"); d.addColorStop(1, "#e98ad6");
+        g.fillStyle = d; g.fillRect(0, 0, 32, 512);
+        const cielo = new THREE.CanvasTexture(c);
+        cielo.colorSpace = THREE.SRGBColorSpace;
+        escena.background = cielo;
+    }
+    const camara = new THREE.PerspectiveCamera(30, 1, 1, 2000);
+    escena.add(new THREE.HemisphereLight("#e4ecff", "#7a5233", 1.25));
+    const sol = new THREE.DirectionalLight("#fff0d4", 2.4);
+    sol.position.set(-45, 80, 35);
+    sol.castShadow = true;
+    sol.shadow.mapSize.set(2048, 2048);
+    Object.assign(sol.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 10, far: 220 });
+    sol.shadow.bias = -0.0004;
+    sol.shadow.normalBias = 0.03;
+    escena.add(sol);
+
+    const materiales = new Map();
+    const mat = (color, extra = {}) => {
+        const clave = color + JSON.stringify(extra);
+        if (!materiales.has(clave)) materiales.set(clave, new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, flatShading: true, ...extra }));
+        return materiales.get(clave);
+    };
+    function malla(geo, color, { x = 0, y = 0, z = 0, extra = {}, sombra = true } = {}) {
+        const m = new THREE.Mesh(geo, typeof color === "string" ? mat(color, extra) : color);
+        m.position.set(x, y, z);
+        m.castShadow = sombra;
+        m.receiveShadow = true;
+        return m;
+    }
+    const grupo = (x = 0, y = 0, z = 0, ...hijos) => { const g = new THREE.Group(); g.position.set(x, y, z); g.add(...hijos); return g; };
+    /** Abolla los vértices sin abrir grietas (el desplazamiento depende solo de la posición). */
+    function abollar(geo, fuerza = 0.15) {
+        const p = geo.attributes.position, v = new THREE.Vector3();
+        for (let i = 0; i < p.count; i++) {
+            v.fromBufferAttribute(p, i);
+            const n = Math.sin(v.x * 1.7 + v.z * 0.8) * Math.cos(v.y * 1.3 - v.x * 0.6) * fuerza;
+            p.setXYZ(i, v.x * (1 + n), v.y * (1 + n * 0.5), v.z * (1 + n));
+        }
+        geo.computeVertexNormals();
+        return geo;
+    }
+    function texturaCanvas(ancho, alto, dibujar) {
+        const c = document.createElement("canvas");
+        c.width = ancho; c.height = alto;
+        dibujar(c.getContext("2d"), ancho, alto);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+    }
+    function insignia(emoji, { fondo = "#ffffff", escala = 4.2 } = {}) {
+        const tex = texturaCanvas(128, 150, (g) => {
+            g.fillStyle = fondo; g.strokeStyle = "#5a3412"; g.lineWidth = 8;
+            g.beginPath(); g.arc(64, 62, 52, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.beginPath(); g.moveTo(50, 110); g.lineTo(64, 140); g.lineTo(78, 110); g.fill();
+            g.font = "64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(emoji, 64, 68);
         });
-        tarjeta.append(cabecera, fila);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+        s.scale.set(escala, escala * 150 / 128, 1);
+        s.renderOrder = 10;
+        return s;
+    }
+    function cartel(texto) {
+        const tam = 40;
+        const medir = document.createElement("canvas").getContext("2d");
+        medir.font = `${tam}px "Lilita One", sans-serif`;
+        const ancho = Math.ceil(medir.measureText(texto).width + 50), alto = 70;
+        const tex = texturaCanvas(ancho, alto, (g) => {
+            g.fillStyle = "#fff1d0"; g.strokeStyle = "#5a3412"; g.lineWidth = 6;
+            g.beginPath(); g.roundRect(4, 4, ancho - 8, alto - 8, 18); g.fill(); g.stroke();
+            g.font = `${tam}px "Lilita One", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+            g.fillStyle = "#5a3412"; g.fillText(texto, ancho / 2, alto / 2 + 2);
+        });
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+        s.scale.set(2.2 * ancho / alto, 2.2, 1);
+        s.renderOrder = 9;
+        return s;
+    }
+
+    /* ---------- Fondo espacial: estrellas, planetas lejanos, rocas flotando ---------- */
+    {
+        const n = 1500, pos = new Float32Array(n * 3), v = new THREE.Vector3();
+        for (let i = 0; i < n; i++) { v.randomDirection().multiplyScalar(600 + Math.random() * 300); if (v.y < -150) v.y *= -1; pos.set([v.x, v.y, v.z], i * 3); }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        escena.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: "#ffffff", size: 2.2, sizeAttenuation: false })));
+        const lejanos = [["#ff9b5a", -260, 120, -380, 46, "#ffd7a8"], ["#6fd8ff", 340, 60, -300, 26, null], ["#b78bff", 120, 190, -520, 60, "#ffe28a"]];
+        for (const [color, x, y, z, r, anillo] of lejanos) {
+            const p = malla(new THREE.IcosahedronGeometry(r, 2), color, { x, y, z, sombra: false, extra: { emissive: color, emissiveIntensity: 0.25 } });
+            if (anillo) {
+                const aro = malla(new THREE.TorusGeometry(r * 1.7, r * 0.12, 4, 48), anillo, { sombra: false, extra: { emissive: anillo, emissiveIntensity: 0.3 } });
+                aro.rotation.x = Math.PI / 2.4; aro.scale.z = 0.3;
+                p.add(aro);
+            }
+            escena.add(p);
+        }
+    }
+    const rocasFlotantes = [];
+    for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + 0.3;
+        const r = malla(abollar(new THREE.DodecahedronGeometry(1.5 + Math.random() * 2.5, 0), 0.2), unoDe(["#8b6bd6", "#a87a55", "#6c5a9e"]),
+            { x: Math.cos(a) * (62 + Math.random() * 15), y: -8 - Math.random() * 18, z: Math.sin(a) * (62 + Math.random() * 15) });
+        r.userData.fase = Math.random() * 6;
+        escena.add(r);
+        rocasFlotantes.push(r);
+    }
+
+    /* ---------- Isla (asteroide) ---------- */
+    const isla = new THREE.Group();
+    escena.add(isla);
+    const pasto = malla(new THREE.CylinderGeometry(44, 43, 2.4, 30), "#82d45d", { y: -1.2 });
+    pasto.castShadow = false;
+    const tierra = malla(new THREE.CylinderGeometry(43, 39, 5, 30), "#b8794a", { y: -4.6 });
+    const roca = malla(abollar(new THREE.ConeGeometry(39, 34, 14, 5), 0.12), "#8b5f8f", { y: -24 });
+    roca.rotation.x = Math.PI;
+    isla.add(pasto, tierra, roca);
+    for (let i = 0; i < 26; i++) {   // manchas de pasto más claro y florcitas
+        const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 32;
+        const mancha = malla(new THREE.CylinderGeometry(1.5 + Math.random() * 2.5, 1.5 + Math.random() * 2.5, 0.12, 9), "#98e06e", { x: Math.cos(a) * d, y: 0.02, z: Math.sin(a) * d, sombra: false });
+        isla.add(mancha);
+    }
+    for (let i = 0; i < 6; i++) {   // cristales colgando debajo del asteroide
+        const c = malla(new THREE.OctahedronGeometry(2.2, 0), "#7fe3ff", { x: (Math.random() - 0.5) * 40, y: -14 - Math.random() * 12, z: (Math.random() - 0.5) * 40, extra: { emissive: "#36a9e0", emissiveIntensity: 0.5 } });
+        c.scale.y = 2.2;
+        isla.add(c);
+    }
+    // Caminos de arena
+    const camino = (x, z, ancho, largo, rot = 0) => { const m = malla(new THREE.BoxGeometry(ancho, 0.16, largo), "#f0d9a4", { x, y: 0.05, z, sombra: false }); m.rotation.y = rot; isla.add(m); };
+    camino(2, 0, 4.5, 64);
+    camino(0, -6, 60, 4.5);
+
+    /* ---------- Objetos clicables ---------- */
+    const clicables = [];
+    const objetos = new Map();   // id -> { grupo, nombre, accion, tope, burbuja }
+    function registrar(id, nombre, grupoObj, tope, accion) {
+        grupoObj.traverse((o) => { if (o.isMesh) { o.userData.id = id; clicables.push(o); } });
+        objetos.set(id, { id, nombre, grupo: grupoObj, tope, accion, burbuja: null });
+    }
+
+    /* ---------- Decoración ---------- */
+    function arbol(x, z, color) {
+        const g = grupo(x, 0, z,
+            malla(new THREE.CylinderGeometry(0.35, 0.5, 2.6, 6), "#8a5a35", { y: 1.3 }),
+            malla(abollar(new THREE.IcosahedronGeometry(1.9, 0), 0.1), color, { y: 3.6 }),
+            malla(abollar(new THREE.IcosahedronGeometry(1.3, 0), 0.1), color, { x: 0.9, y: 4.6, z: 0.3 }));
+        g.rotation.y = Math.random() * 6;
+        g.scale.setScalar(0.85 + Math.random() * 0.4);
+        isla.add(g);
+    }
+    const zonasLibres = (x, z) => !(Math.abs(x - 2) < 5 || Math.abs(z + 6) < 5) && Math.hypot(x, z) < 39;
+    const COLORES_ARBOL = ["#ff8fd0", "#6fe0c8", "#ffd25a", "#9be86a", "#b88cff"];
+    for (let i = 0, puestos = 0; i < 400 && puestos < 26; i++) {
+        const a = Math.random() * Math.PI * 2, d = 31 + Math.random() * 8;
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        if (zonasLibres(x, z)) { arbol(x, z, unoDe(COLORES_ARBOL)); puestos++; }
+    }
+    for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 20;
+        const x = Math.cos(a) * d, z = Math.sin(a) * d;
+        if (!zonasLibres(x, z)) continue;
+        const r = malla(abollar(new THREE.DodecahedronGeometry(0.8 + Math.random(), 0), 0.15), "#b6a5d6", { x, y: 0.4, z });
+        isla.add(r);
+        if (i % 3 === 0) {
+            const c = malla(new THREE.OctahedronGeometry(0.7, 0), "#ff9be0", { x: x + 1, y: 1, z, extra: { emissive: "#ff6fd8", emissiveIntensity: 0.5 } });
+            c.scale.y = 2;
+            isla.add(c);
+        }
+    }
+
+    /* ---------- Parcelas y cultivos ---------- */
+    const parcelas = [];
+    const POS_PARCELAS = [[-22, 8], [-15, 8], [-8, 8], [-22, 15], [-15, 15], [-8, 15]];
+    // Cerquita alrededor del campo
+    for (let x = -26; x <= -4; x += 2.2) for (const z of [4.2, 18.8]) isla.add(malla(new THREE.BoxGeometry(0.35, 1.3, 0.35), "#d9a066", { x, y: 0.65, z }));
+    for (const z of [4.2, 18.8]) isla.add(malla(new THREE.BoxGeometry(22.4, 0.25, 0.2), "#e8b47a", { x: -15, y: 1, z }));
+    POS_PARCELAS.forEach(([x, z], i) => {
+        const g = grupo(x, 0, z, malla(new THREE.BoxGeometry(6, 0.5, 6), TIERRA, { y: 0.25 }));
+        for (let k = -1; k <= 1; k++) g.add(malla(new THREE.BoxGeometry(5.4, 0.12, 0.9), "#7a4a24", { y: 0.52, z: k * 1.8, sombra: false }));
+        const cultivo = new THREE.Group();
+        cultivo.position.y = 0.5;
+        g.add(cultivo);
+        isla.add(g);
+        parcelas.push({ grupo: g, cultivo, modelo: null, tipo: null });
+        registrar(`parcela-${i}`, `Parcela ${i + 1}`, g, 4, () => accionParcela(i));
+    });
+    function modeloCultivo(tipo) {
+        const g = new THREE.Group();
+        if (tipo === "trigo") {
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+                const t = grupo(i * 1.7 + (Math.random() - 0.5) * 0.4, 0, j * 1.7 + (Math.random() - 0.5) * 0.4,
+                    malla(new THREE.CylinderGeometry(0.09, 0.12, 1.8, 5), "#7cc04a", { y: 0.9 }),
+                    malla(new THREE.CylinderGeometry(0.28, 0.12, 0.9, 6), "#ffd23f", { y: 2.1, extra: { emissive: "#ffb000", emissiveIntensity: 0.15 } }));
+                t.rotation.z = (Math.random() - 0.5) * 0.25;
+                g.add(t);
+            }
+        } else if (tipo === "cristal") {
+            for (let i = 0; i < 6; i++) {
+                const a = (i / 6) * Math.PI * 2;
+                const c = malla(new THREE.OctahedronGeometry(0.6, 0), i % 2 ? "#6fd8ff" : "#a8f0ff", { x: Math.cos(a) * 1.5, y: 1, z: Math.sin(a) * 1.5, extra: { emissive: "#2a8fd0", emissiveIntensity: 0.45, roughness: 0.3 } });
+                c.scale.y = 2.2;
+                c.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * 3, (Math.random() - 0.5) * 0.5);
+                g.add(c);
+            }
+            const centro = malla(new THREE.OctahedronGeometry(0.8, 0), "#c9f6ff", { y: 1.5, extra: { emissive: "#2a8fd0", emissiveIntensity: 0.5, roughness: 0.3 } });
+            centro.scale.y = 2.3;
+            g.add(centro);
+        } else {
+            for (const [x, z, s] of [[-1.3, -1.2, 1], [1.4, -0.8, 0.8], [-0.6, 1.4, 0.9], [1.2, 1.5, 1.1]]) {
+                const h = grupo(x, 0, z,
+                    malla(new THREE.CylinderGeometry(0.3, 0.38, 1, 7), "#fff1d6", { y: 0.5 }),
+                    malla(new THREE.SphereGeometry(0.95, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), "#ff6fa8", { y: 0.95 }));
+                for (const [dx, dz] of [[0.4, 0.2], [-0.3, 0.45], [0.05, -0.5]]) h.add(malla(new THREE.SphereGeometry(0.14, 6, 4), "#ffffff", { x: dx, y: 1.55, z: dz, sombra: false }));
+                h.scale.setScalar(s);
+                g.add(h);
+            }
+        }
+        return g;
+    }
+
+    /* ---------- Edificios ---------- */
+    function granero() {
+        const g = grupo(-22, 0, -16,
+            malla(new THREE.BoxGeometry(10, 6.5, 8), "#e2453c", { y: 3.25 }),
+            malla(new THREE.BoxGeometry(10.4, 0.5, 8.4), "#ffffff", { y: 0.25 }),
+            malla(new THREE.BoxGeometry(3.4, 4, 0.3), "#ffffff", { y: 2, z: 4.05 }),
+            malla(new THREE.BoxGeometry(3, 3.6, 0.32), "#a8322b", { y: 2, z: 4.1 }));
+        const techo = malla(new THREE.CylinderGeometry(5.3, 5.3, 10.6, 10, 1, false, 0, Math.PI), "#8e2a24", { y: 6.5 });
+        techo.rotation.z = Math.PI / 2;   // medio cilindro acostado: techo curvo de granero
+        g.add(techo);
+        for (const r of [0.78, -0.78]) { const cruz = malla(new THREE.BoxGeometry(0.35, 4.6, 0.12), "#ffffff", { y: 2, z: 4.3 }); cruz.rotation.z = r; g.add(cruz); }
+        const antena = grupo(3, 11, 0, malla(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 5), "#cfd6ff", { y: -1 }), malla(new THREE.SphereGeometry(0.4, 8, 6), "#ffd23f", { extra: { emissive: "#ffb000", emissiveIntensity: 0.8 } }));
+        g.add(antena);
+        g.rotation.y = Math.PI / 4 - 0.15;   // la puerta mira a la cámara
+        isla.add(g);
+        registrar("granero", "Granero", g, 13, abrirGranero);
+    }
+    function tablero() {
+        const g = grupo(10, 0, 9,
+            malla(new THREE.CylinderGeometry(0.3, 0.3, 5, 6), "#8a5a35", { x: -3, y: 2.5 }),
+            malla(new THREE.CylinderGeometry(0.3, 0.3, 5, 6), "#8a5a35", { x: 3, y: 2.5 }),
+            malla(new THREE.BoxGeometry(7.2, 4, 0.5), "#c98a4b", { y: 3.2 }),
+            malla(new THREE.BoxGeometry(6.4, 3.3, 0.55), "#e8b47a", { y: 3.2 }));
+        // Techito a dos aguas
+        for (const lado of [-1, 1]) {
+            const ala = malla(new THREE.BoxGeometry(8.2, 0.35, 1.3), "#c0503a", { y: 5.75, z: lado * 0.5 });
+            ala.rotation.x = lado * 0.5;
+            g.add(ala);
+        }
+        [-2, 0, 2].forEach((x, i) => {
+            g.add(malla(new THREE.BoxGeometry(1.5, 1.8, 0.1), "#fff8e8", { x, y: 3.1 + (i % 2) * 0.3, z: 0.32, sombra: false }));
+            g.add(malla(new THREE.SphereGeometry(0.15, 6, 4), "#e2453c", { x, y: 3.9 + (i % 2) * 0.3, z: 0.4, sombra: false }));
+        });
+        g.rotation.y = Math.PI / 4;   // de frente a la cámara
+        isla.add(g);
+        registrar("tablero", "Tablero de pedidos", g, 8, abrirPedidos);
+    }
+    const cohete = new THREE.Group();
+    const llamaCohete = malla(new THREE.ConeGeometry(0.9, 3, 8), "#ffb21f", { y: -1, extra: { emissive: "#ff8a00", emissiveIntensity: 1 }, sombra: false });
+    function plataforma() {
+        const g = grupo(22, 0, -12,
+            malla(new THREE.CylinderGeometry(6, 6.6, 0.9, 18), "#c9cfe8", { y: 0.45 }),
+            malla(new THREE.TorusGeometry(4.6, 0.25, 4, 30), "#ffd23f", { y: 0.95, sombra: false }));
+        g.children[1].rotation.x = Math.PI / 2;
+        cohete.add(
+            malla(new THREE.CylinderGeometry(1.2, 1.5, 6, 12), "#f6f7ff", { y: 4 }),
+            malla(new THREE.ConeGeometry(1.2, 2.6, 12), "#e2453c", { y: 8.3 }),
+            malla(new THREE.CylinderGeometry(0.55, 0.55, 0.3, 12), "#6fd8ff", { y: 5.2, z: 1.15, extra: { emissive: "#2a8fd0", emissiveIntensity: 0.6 } }));
+        cohete.children[2].rotation.x = Math.PI / 2;
+        for (let i = 0; i < 3; i++) {
+            const a = (i / 3) * Math.PI * 2;
+            const aleta = malla(new THREE.BoxGeometry(0.25, 2.4, 1.6), "#e2453c", { x: Math.cos(a) * 1.5, y: 2, z: Math.sin(a) * 1.5 });
+            aleta.rotation.y = -a;
+            cohete.add(aleta);
+        }
+        llamaCohete.rotation.x = Math.PI;
+        llamaCohete.visible = false;
+        cohete.add(llamaCohete);
+        cohete.position.y = 0.9;
+        g.add(cohete);
+        isla.add(g);
+        registrar("plataforma", "Plataforma de cohetes", g, 12, abrirPedidos);
+    }
+    function horno(x, z) {
+        const g = grupo(x, 0, z,
+            malla(new THREE.CylinderGeometry(3.6, 4, 3, 12), "#e07a3c", { y: 1.5 }),
+            malla(new THREE.SphereGeometry(3.6, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), "#f3a35b", { y: 3 }),
+            malla(new THREE.CylinderGeometry(0.7, 0.8, 3.4, 8), "#7a4a3a", { x: 2, y: 5.5, z: -1 }),
+            malla(new THREE.BoxGeometry(2, 2, 0.4), "#4a2a1a", { y: 1.2, z: 3.8 }),
+            malla(new THREE.SphereGeometry(0.8, 8, 6), "#ffd23f", { y: 6.7, extra: { emissive: "#ffb000", emissiveIntensity: 0.9 } }));
+        g.userData.chimenea = new THREE.Vector3(2, 7.4, -1);
+        return g;
+    }
+    function refineria(x, z) {
+        const g = grupo(x, 0, z,
+            malla(new THREE.BoxGeometry(7, 4, 6), "#7d8ab8", { y: 2 }),
+            malla(new THREE.CylinderGeometry(1.4, 1.4, 5.5, 10), "#b7c3ea", { x: -2.2, y: 4.5, z: -1 }),
+            malla(new THREE.CylinderGeometry(1.1, 1.1, 4.5, 10), "#b7c3ea", { x: 0.6, y: 4.6, z: -1.4 }),
+            malla(new THREE.CylinderGeometry(0.5, 0.6, 4, 8), "#5b6390", { x: 2.5, y: 5, z: 1.5 }),
+            malla(new THREE.BoxGeometry(2.4, 2.2, 0.3), "#3d4570", { y: 1.4, z: 3.05 }));
+        const cristal = malla(new THREE.OctahedronGeometry(1, 0), "#7fe3ff", { x: -2.2, y: 8.3, z: -1, extra: { emissive: "#36a9e0", emissiveIntensity: 0.7 } });
+        cristal.scale.y = 1.6;
+        g.add(cristal);
+        g.userData.gira = cristal;
+        g.userData.chimenea = new THREE.Vector3(2.5, 7.2, 1.5);
+        return g;
+    }
+    function laboratorio(x, z) {
+        const vidrio = new THREE.MeshStandardMaterial({ color: "#9ff3ff", transparent: true, opacity: 0.45, roughness: 0.1, flatShading: true });
+        const g = grupo(x, 0, z,
+            malla(new THREE.CylinderGeometry(4, 4.4, 2.6, 14), "#eef2ff", { y: 1.3 }),
+            malla(new THREE.SphereGeometry(3.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), vidrio, { y: 2.6 }),
+            malla(new THREE.CylinderGeometry(0.5, 0.9, 1.6, 8), "#b16bff", { x: -1, y: 3.4, extra: { emissive: "#7a2bd6", emissiveIntensity: 0.5 } }),
+            malla(new THREE.CylinderGeometry(0.4, 0.8, 1.3, 8), "#5cf29a", { x: 1.2, y: 3.3, z: 0.6, extra: { emissive: "#1fa65a", emissiveIntensity: 0.5 } }),
+            malla(new THREE.CylinderGeometry(0.1, 0.1, 3, 5), "#cfd6ff", { y: 7.4 }),
+            malla(new THREE.SphereGeometry(0.4, 8, 6), "#ff6fd8", { y: 9, extra: { emissive: "#ff2fb8", emissiveIntensity: 1 } }));
+        g.userData.chimenea = new THREE.Vector3(0, 9.2, 0);
+        return g;
+    }
+    function obra(x, z, nivel) {
+        const g = grupo(x, 0, z,
+            malla(new THREE.BoxGeometry(7, 0.3, 7), "#c9a272", { y: 0.15 }),
+            malla(new THREE.BoxGeometry(1.8, 1.8, 1.8), "#c98a4b", { x: -1.8, y: 0.9, z: 1 }),
+            malla(new THREE.BoxGeometry(1.4, 1.4, 1.4), "#d9a066", { x: -1.5, y: 2.5, z: 1.2 }),
+            malla(new THREE.BoxGeometry(1.6, 1.6, 1.6), "#c98a4b", { x: 1.6, y: 0.8, z: -1.5 }));
+        for (const [cx, cz] of [[-3.3, -3.3], [3.3, -3.3], [-3.3, 3.3], [3.3, 3.3]]) g.add(malla(new THREE.ConeGeometry(0.5, 1.6, 6), "#ff8a3a", { x: cx, y: 0.8, z: cz }));
+        const c = cartel(`🔒 Nivel ${nivel}`);
+        c.position.y = 4.5;
+        g.add(c);
+        return g;
+    }
+    const fabricas3d = {};
+    const POS_FABRICAS = { horno: [8, -20, horno], refineria: [-6, -23, refineria], laboratorio: [24, 8, laboratorio] };
+    function construirFabrica(id) {
+        const [x, z, constructor] = POS_FABRICAS[id];
+        const viejo = fabricas3d[id];
+        if (viejo) {
+            isla.remove(viejo.grupo);
+            for (let i = clicables.length - 1; i >= 0; i--) if (clicables[i].userData.id === id) clicables.splice(i, 1);
+            if (objetos.get(id)?.burbuja) objetos.get(id).burbuja = null;
+        }
+        const listo = desbloqueado(FABRICAS[id]);
+        const g = listo ? constructor(x, z) : obra(x, z, FABRICAS[id].nivel);
+        g.rotation.y = Math.PI / 4;
+        isla.add(g);
+        fabricas3d[id] = { grupo: g, listo };
+        registrar(id, listo ? FABRICAS[id].nombre : `${FABRICAS[id].nombre} (en obra)`, g, listo ? 10 : 6,
+            () => (desbloqueado(FABRICAS[id]) ? accionFabrica(id) : popupTexto(id, `🔒 ${FABRICAS[id].nombre}`, `Se construye al llegar al nivel ${FABRICAS[id].nivel}.`)));
+    }
+    // Muelle mercante y nave
+    const naveMercante = new THREE.Group();
+    function muelle() {
+        const g = grupo(26, 0, 22,
+            malla(new THREE.CylinderGeometry(6, 6.4, 0.8, 8), "#b98a5a", { y: 0.4 }),
+            malla(new THREE.CylinderGeometry(4.6, 4.6, 0.85, 8), "#d9a066", { y: 0.45 }));
+        for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            g.add(malla(new THREE.SphereGeometry(0.35, 6, 4), "#ffd23f", { x: Math.cos(a) * 5.5, y: 1, z: Math.sin(a) * 5.5, extra: { emissive: "#ffb000", emissiveIntensity: 0.9 }, sombra: false }));
+        }
+        naveMercante.add(
+            malla(new THREE.CylinderGeometry(4.2, 5, 1.2, 16), "#c9cfe8", { y: 0 }),
+            malla(new THREE.CylinderGeometry(5, 3.4, 0.9, 16), "#9aa6d6", { y: -0.95 }),
+            malla(new THREE.SphereGeometry(2.4, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#7fe3ff", transparent: true, opacity: 0.7, roughness: 0.1 }), { y: 0.6 }));
+        for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * Math.PI * 2;
+            naveMercante.add(malla(new THREE.SphereGeometry(0.28, 6, 4), i % 2 ? "#ff6fd8" : "#6fe0c8", { x: Math.cos(a) * 4.6, y: 0, z: Math.sin(a) * 4.6, extra: { emissive: i % 2 ? "#ff2fb8" : "#1fa6a0", emissiveIntensity: 1 }, sombra: false }));
+        }
+        naveMercante.position.y = 60;
+        naveMercante.visible = false;
+        g.add(naveMercante);
+        isla.add(g);
+        registrar("muelle", "Muelle mercante", g, 9, accionMuelle);
+    }
+    // Antena de la red estelar
+    const luzAntena = malla(new THREE.SphereGeometry(0.6, 8, 6), "#ff3b4a", { y: 14, extra: { emissive: "#ff0000", emissiveIntensity: 1 }, sombra: false });
+    function antena() {
+        const g = grupo(-26, 0, -2,
+            malla(new THREE.CylinderGeometry(2.6, 3, 1, 8), "#7d8ab8", { y: 0.5 }),
+            malla(new THREE.CylinderGeometry(0.35, 0.6, 13, 6), "#cfd6ff", { y: 7 }));
+        for (let i = 0; i < 3; i++) {
+            const pata = malla(new THREE.CylinderGeometry(0.2, 0.2, 7, 5), "#9aa6d6", { y: 3.4 });
+            const a = (i / 3) * Math.PI * 2;
+            pata.position.set(Math.cos(a) * 1.4, 3.4, Math.sin(a) * 1.4);
+            pata.rotation.set(Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25);
+            g.add(pata);
+        }
+        const plato = malla(new THREE.SphereGeometry(2.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), "#f6f7ff", { y: 10.5 });
+        plato.rotation.x = -2.2;
+        g.add(plato, luzAntena);
+        isla.add(g);
+        registrar("antena", "Antena de la red estelar", g, 16, accionAntena);
+    }
+
+    granero(); tablero(); plataforma(); muelle(); antena();
+    for (const id of Object.keys(FABRICAS)) construirFabrica(id);
+
+    /* ---------- Burbujas (íconos flotantes) ---------- */
+    function burbuja(id, emoji) {
+        const o = objetos.get(id);
+        if (!o || o.emoji === emoji) return;
+        if (o.burbuja) { o.grupo.remove(o.burbuja); o.burbuja = null; }
+        o.emoji = emoji;
+        if (!emoji) return;
+        o.burbuja = insignia(emoji);
+        o.burbuja.position.y = o.tope;
+        o.burbuja.userData.base = o.tope;
+        o.grupo.add(o.burbuja);
+    }
+
+    /* ---------- Humo ---------- */
+    const texHumo = texturaCanvas(64, 64, (g) => {
+        const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        r.addColorStop(0, "rgba(255,255,255,0.95)"); r.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    });
+    const humos = [];
+    function soltarHumo(id) {
+        const g = fabricas3d[id].grupo;
+        const p = g.localToWorld(g.userData.chimenea.clone());
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texHumo, transparent: true, depthWrite: false, opacity: 0.8 }));
+        s.position.copy(p);
+        s.scale.setScalar(1.2);
+        escena.add(s);
+        humos.push({ s, vida: 0 });
+    }
+
+    /* ---------- Cámara: arrastrar, zoom, click ---------- */
+    const camaraEstado = { objetivo: new THREE.Vector3(0, 0, 0), distancia: 105, azimut: Math.PI / 4, polar: 0.9 };
+    const punteros = new Map();
+    let arrastre = null, pellizco = null;
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    function objetoEn(x, y) {
+        ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+        raycaster.setFromCamera(ndc, camara);
+        const golpe = raycaster.intersectObjects(clicables, false)[0];
+        return golpe ? objetos.get(golpe.object.userData.id) : null;
+    }
+    lienzo.addEventListener("pointerdown", (e) => {
+        lienzo.setPointerCapture(e.pointerId);
+        punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (punteros.size === 1) arrastre = { x: e.clientX, y: e.clientY, movido: 0 };
+        if (punteros.size === 2) { const [a, b] = [...punteros.values()]; pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: camaraEstado.distancia }; arrastre = null; }
+    });
+    lienzo.addEventListener("pointermove", (e) => {
+        const previo = punteros.get(e.pointerId);
+        if (previo) {
+            punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (pellizco && punteros.size === 2) {
+                const [a, b] = [...punteros.values()];
+                camaraEstado.distancia = THREE.MathUtils.clamp(pellizco.dist * pellizco.d / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), 45, 160);
+            } else if (arrastre) {
+                const dx = e.clientX - previo.x, dy = e.clientY - previo.y;
+                arrastre.movido += Math.abs(dx) + Math.abs(dy);
+                const k = camaraEstado.distancia * 0.0016;
+                const az = camaraEstado.azimut;
+                camaraEstado.objetivo.x -= (Math.cos(az) * dx + Math.sin(az) * dy) * k;
+                camaraEstado.objetivo.z -= (-Math.sin(az) * dx + Math.cos(az) * dy) * k;
+                const r = Math.hypot(camaraEstado.objetivo.x, camaraEstado.objetivo.z);
+                if (r > 32) camaraEstado.objetivo.multiplyScalar(32 / r);
+                if (arrastre.movido > 6) api.alMover?.();
+            }
+        } else {
+            const o = objetoEn(e.clientX, e.clientY);
+            lienzo.style.cursor = o ? "pointer" : "grab";
+            api.alPasar?.(o, e.clientX, e.clientY);
+        }
+    });
+    const soltar = (e) => {
+        const fueClick = arrastre && arrastre.movido < 7 && punteros.size === 1;
+        punteros.delete(e.pointerId);
+        if (punteros.size < 2) pellizco = null;
+        if (fueClick) {
+            const o = objetoEn(e.clientX, e.clientY);
+            api.alTocar?.(o, e.clientX, e.clientY);
+        }
+        if (punteros.size === 0) arrastre = null;
+    };
+    lienzo.addEventListener("pointerup", soltar);
+    lienzo.addEventListener("pointercancel", soltar);
+    lienzo.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        camaraEstado.distancia = THREE.MathUtils.clamp(camaraEstado.distancia * Math.exp(e.deltaY * 0.001), 45, 160);
+    }, { passive: false });
+
+    function ajustar() {
+        renderer.setSize(innerWidth, innerHeight, false);
+        camara.aspect = innerWidth / innerHeight;
+        // En pantallas angostas se aleja un poco la cámara para que entre la colonia.
+        camara.fov = camara.aspect < 1 ? 42 : 30;
+        camara.updateProjectionMatrix();
+    }
+    addEventListener("resize", ajustar);
+    ajustar();
+
+    /* ---------- Animaciones puntuales ---------- */
+    let animCohete = null, animMercante = null;
+    const facil = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+
+    /* ---------- Bucle ---------- */
+    const camaraPos = new THREE.Vector3();
+    let ultimo = performance.now();
+    function cuadro(t) {
+        const dt = Math.min(0.05, (t - ultimo) / 1000);
+        ultimo = t;
+        const { objetivo, distancia, azimut, polar } = camaraEstado;
+        camaraPos.set(Math.sin(polar) * Math.sin(azimut), Math.cos(polar), Math.sin(polar) * Math.cos(azimut)).multiplyScalar(distancia).add(objetivo);
+        camara.position.lerp(camaraPos, 1 - Math.exp(-10 * dt));
+        camara.lookAt(objetivo);
+
+        // Cultivos
+        jugador.parcelas.forEach((p, i) => {
+            const parcela = parcelas[i];
+            const tipo = p ? p.producto : null;
+            if (parcela.tipo !== tipo) {
+                parcela.cultivo.clear();
+                parcela.tipo = tipo;
+                parcela.modelo = tipo ? modeloCultivo(tipo) : null;
+                if (parcela.modelo) parcela.cultivo.add(parcela.modelo);
+            }
+            if (parcela.modelo) {
+                const pr = progreso(p.inicio, PRODUCTOS[tipo].tiempo);
+                const objetivoEscala = pr >= 1 ? 1 + Math.sin(t * 0.005 + i) * 0.04 : 0.2 + pr * 0.65;
+                parcela.modelo.scale.y += (objetivoEscala - parcela.modelo.scale.y) * 0.1;
+                parcela.modelo.scale.x = parcela.modelo.scale.z = 0.6 + Math.min(1, pr) * 0.4;
+            }
+        });
+        // Burbujas que rebotan
+        for (const o of objetos.values()) if (o.burbuja) o.burbuja.position.y = o.burbuja.userData.base + Math.abs(Math.sin(t * 0.004)) * 0.8;
+        // Rocas y detalles
+        for (const r of rocasFlotantes) { r.position.y += Math.sin(t * 0.001 + r.userData.fase) * 0.01; r.rotation.y += dt * 0.2; }
+        if (fabricas3d.refineria?.listo) fabricas3d.refineria.grupo.userData.gira.rotation.y += dt;
+        luzAntena.material.emissiveIntensity = Math.sin(t * 0.006) > 0 ? 1.2 : 0.2;
+        naveMercante.rotation.y += dt * 0.6;
+        // Humo
+        for (let i = humos.length - 1; i >= 0; i--) {
+            const h = humos[i];
+            h.vida += dt;
+            h.s.position.y += dt * 2.2;
+            h.s.position.x += dt * 0.6;
+            h.s.scale.setScalar(1.2 + h.vida * 1.6);
+            h.s.material.opacity = Math.max(0, 0.8 - h.vida * 0.4);
+            if (h.vida > 2) { escena.remove(h.s); h.s.material.dispose(); humos.splice(i, 1); }
+        }
+        // Cohete
+        if (animCohete) {
+            const p = Math.min(1, (t - animCohete) / 4200);
+            llamaCohete.visible = p < 0.55;
+            llamaCohete.scale.y = 0.8 + Math.random() * 0.5;
+            cohete.position.y = 0.9 + (p < 0.55 ? Math.pow(p / 0.55, 2.2) * 120 : 120 * (1 - facil((p - 0.55) / 0.45)));
+            cohete.position.x = p < 0.55 ? Math.sin(t * 0.08) * 0.08 : 0;
+            if (p >= 1) { animCohete = null; cohete.position.set(0, 0.9, 0); }
+        }
+        // Nave mercante
+        if (animMercante) {
+            const { inicio, desde, hasta } = animMercante;
+            const p = Math.min(1, (t - inicio) / 2600);
+            naveMercante.position.y = desde + (hasta - desde) * facil(p);
+            if (p >= 1) { naveMercante.visible = hasta < 30; animMercante = null; }
+        }
+        api.alCuadro?.();
+        renderer.render(escena, camara);
+        requestAnimationFrame(cuadro);
+    }
+
+    const api = {
+        alTocar: null, alPasar: null, alMover: null, alCuadro: null,
+        objeto: (id) => objetos.get(id),
+        burbuja, soltarHumo,
+        reconstruir() { for (const id of Object.keys(FABRICAS)) if (fabricas3d[id].listo !== desbloqueado(FABRICAS[id])) construirFabrica(id); },
+        /** Coordenadas en pantalla de la parte de arriba de un objeto. */
+        enPantalla(id, alto = null) {
+            const o = objetos.get(id);
+            const v = o.grupo.localToWorld(new THREE.Vector3(0, alto ?? o.tope - 1, 0)).project(camara);
+            return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, visible: v.z < 1 };
+        },
+        lanzarCohete() { animCohete = performance.now(); },
+        mercante(llega) {
+            naveMercante.visible = true;
+            animMercante = { inicio: performance.now(), desde: naveMercante.position.y, hasta: llega ? 2.4 : 70 };
+        },
+        mercanteInmediato(presente) { naveMercante.visible = presente; naveMercante.position.y = presente ? 2.4 : 70; },
+        arrancar() { requestAnimationFrame(cuadro); }
+    };
+    return api;
+}
+
+let granja = null;
+
+/* =============================== Popups, avisos flotantes y banda =============================== */
+
+let popupAncla = null;
+function abrirPopup(id, nodos) {
+    $("popup").replaceChildren(...nodos);
+    $("popup").hidden = false;
+    popupAncla = id;
+    posicionarPopup();
+}
+function cerrarPopup() { $("popup").hidden = true; popupAncla = null; }
+function posicionarPopup() {
+    if (!popupAncla || $("popup").hidden) return;
+    const { x, y } = granja.enPantalla(popupAncla);
+    const p = $("popup");
+    const ancho = p.offsetWidth, alto = p.offsetHeight;
+    p.style.left = `${Math.max(8, Math.min(innerWidth - ancho - 8, x - ancho / 2))}px`;
+    p.style.top = `${Math.max(70, Math.min(innerHeight - alto - 8, y - alto - 14))}px`;
+}
+function popupTexto(id, titulo, texto, extra = []) {
+    abrirPopup(id, [crear("strong", "popup__titulo", titulo), crear("p", "popup__texto", texto), ...extra]);
+}
+function flotante(texto, id, clase = "") {
+    const { x, y } = granja.enPantalla(id);
+    const f = crear("div", `flotante ${clase}`, texto);
+    f.style.left = `${x}px`;
+    f.style.top = `${y}px`;
+    $("flotantes").appendChild(f);
+    setTimeout(() => f.remove(), 1600);
+}
+let modoPlantar = null;
+function empezarPlantar(producto) {
+    modoPlantar = producto;
+    $("bandaTexto").textContent = `Plantando ${PRODUCTOS[producto].icono} ${PRODUCTOS[producto].nombre}: tocá más parcelas vacías.`;
+    $("banda").hidden = false;
+}
+function terminarPlantar() { modoPlantar = null; $("banda").hidden = true; }
+
+/* =============================== Acciones sobre la colonia =============================== */
+
+function plantar(i, producto) {
+    if (jugador.parcelas[i]) return false;
+    jugador.parcelas[i] = { producto, inicio: ahora() };
+    guardarJugador();
+    sonido.clic();
+    return true;
+}
+
+function cosechar(i) {
+    const p = jugador.parcelas[i];
+    if (libre() < 2) { sonido.error(); flotante("¡Granero lleno!", `parcela-${i}`, "flotante--error"); return; }
+    jugador.parcelas[i] = null;
+    agregar(p.producto, 2);
+    sumarXp(PRODUCTOS[p.producto].xp);
+    guardarJugador();
+    sonido.caja();
+    flotante(`+2 ${PRODUCTOS[p.producto].icono}`, `parcela-${i}`);
+    pintarHud();
+}
+
+function accionParcela(i) {
+    const p = jugador.parcelas[i];
+    const id = `parcela-${i}`;
+    if (!p) {
+        if (modoPlantar) { plantar(i, modoPlantar); return; }
+        const opciones = Object.entries(PRODUCTOS).filter(([, d]) => d.cultivo).map(([pid, d]) => {
+            const b = crear("button", "semilla");
+            b.type = "button";
+            b.disabled = !desbloqueado(d);
+            b.append(crear("span", "semilla__icono", desbloqueado(d) ? d.icono : "🔒"), crear("span", "semilla__nombre", d.nombre), crear("span", "semilla__tiempo", desbloqueado(d) ? `⏱ ${reloj(d.tiempo)}` : `Nivel ${d.nivel}`));
+            b.addEventListener("click", () => { plantar(i, pid); cerrarPopup(); empezarPlantar(pid); });
+            return b;
+        });
+        const semillas = crear("div", "semillas");
+        semillas.append(...opciones);
+        abrirPopup(id, [crear("strong", "popup__titulo", "¿Qué plantamos?"), semillas]);
+        return;
+    }
+    if (progreso(p.inicio, PRODUCTOS[p.producto].tiempo) >= 1) { cosechar(i); return; }
+    const d = PRODUCTOS[p.producto];
+    popupTexto(id, `${d.icono} ${d.nombre}`, `Listo en ${reloj(restante(p.inicio, d.tiempo))}`);
+}
+
+function accionFabrica(id) {
+    const f = jugador.fabricas[id];
+    if (f && progreso(f.inicio, PRODUCTOS[f.producto].tiempo) >= 1) {
+        if (libre() < 1) { sonido.error(); flotante("¡Granero lleno!", id, "flotante--error"); return; }
+        agregar(f.producto, 1);
+        sumarXp(PRODUCTOS[f.producto].xp);
+        delete jugador.fabricas[id];
+        guardarJugador();
+        sonido.moneda();
+        flotante(`+1 ${PRODUCTOS[f.producto].icono}`, id);
+        granja.burbuja(id, null);
+        pintarHud();
+        return;
+    }
+    abrirFabrica(id);
+}
+
+let fabricaAbierta = null;
+function abrirFabrica(id) {
+    fabricaAbierta = id;
+    sonido.clic();
+    $("fabricaTitulo").textContent = FABRICAS[id].nombre;
+    pintarFabrica();
+    $("fabrica").hidden = false;
+}
+function pintarFabrica() {
+    const id = fabricaAbierta;
+    if (!id) return;
+    const f = jugador.fabricas[id];
+    const estado = $("fabricaEstado");
+    if (f) {
+        const d = PRODUCTOS[f.producto];
+        const pr = progreso(f.inicio, d.tiempo);
+        const barra = crear("div", "capacidad__barra");
+        const relleno = crear("div", "capacidad__relleno");
+        relleno.style.width = `${pr * 100}%`;
+        barra.appendChild(relleno);
+        estado.replaceChildren(crear("span", "fabrica-estado__icono", d.icono), crear("strong", null, pr >= 1 ? `¡${d.nombre} listo! Tocá el edificio para recogerlo.` : `Produciendo ${d.nombre}… ${reloj(restante(f.inicio, d.tiempo))}`), barra);
+    } else estado.replaceChildren(crear("strong", null, "Elegí qué producir."));
+    $("fabricaRecetas").replaceChildren(...Object.entries(PRODUCTOS).filter(([, d]) => d.fabrica === id).map(([pid, d]) => {
+        const tarjeta = crear("div", "receta" + (desbloqueado(d) ? "" : " receta--bloqueada"));
+        const ingredientes = crear("div", "receta__ingredientes");
+        for (const [ing, n] of Object.entries(d.receta)) {
+            ingredientes.appendChild(crear("span", "ficha" + (cantidad(ing) >= n ? " ficha--ok" : " ficha--falta"), `${PRODUCTOS[ing].icono} ${cantidad(ing)}/${n}`));
+        }
+        const boton = crear("button", "boton boton--chico", desbloqueado(d) ? `Producir · ${reloj(d.tiempo)}` : `🔒 Nivel ${d.nivel}`);
+        boton.type = "button";
+        boton.disabled = !desbloqueado(d) || !!f || !tiene(d.receta);
+        boton.addEventListener("click", () => {
+            quitar(d.receta);
+            jugador.fabricas[id] = { producto: pid, inicio: ahora() };
+            guardarJugador();
+            sonido.clic();
+            pintarFabrica();
+        });
+        const titulo = crear("div", "receta__titulo");
+        titulo.append(crear("span", "receta__icono", d.icono), crear("strong", null, d.nombre), crear("small", null, `vale 🪙 ${d.precio}`));
+        tarjeta.append(titulo, ingredientes, boton);
         return tarjeta;
     }));
 }
 
+function abrirGranero() {
+    sonido.clic();
+    pintarGranero();
+    $("granero").hidden = false;
+}
+const costoAmpliar = () => 60 + (jugador.capacidad - 40) * 4;
+function pintarGranero() {
+    $("graneroBarra").style.width = `${Math.min(1, ocupado() / jugador.capacidad) * 100}%`;
+    $("graneroTexto").textContent = `${ocupado()} / ${jugador.capacidad}`;
+    const items = Object.entries(PRODUCTOS).filter(([id]) => cantidad(id) > 0);
+    $("graneroItems").replaceChildren(...(items.length ? items.map(([id, d]) => {
+        const c = crear("div", "item");
+        c.title = d.nombre;
+        c.append(crear("span", "item__icono", d.icono), crear("span", "item__cantidad", `×${cantidad(id)}`), crear("small", "item__nombre", d.nombre));
+        return c;
+    }) : [crear("p", "vacio", "El granero está vacío. ¡A cosechar!")]));
+    const costo = costoAmpliar();
+    $("btnAmpliar").textContent = `Ampliar +20 · 🪙 ${costo}`;
+    $("btnAmpliar").disabled = jugador.monedas < costo;
+}
+
+function abrirPedidos() {
+    sonido.clic();
+    llenarPedidos();
+    pintarPedidos();
+    $("pedidos").hidden = false;
+}
+function pintarPedidos() {
+    $("listaPedidos").replaceChildren(...jugador.pedidos.map((p) => {
+        const m = MINIJUEGOS[p.tipo];
+        const listo = pedidoListo(p);
+        const nota = crear("article", "pedido" + (listo ? " pedido--listo" : ""));
+        nota.append(crear("span", "pedido__chinche"));
+        const destino = p.tipo === "reparto" ? p.paradas.map(nombre).join(" · ") : nombre(p.destino);
+        nota.append(crear("span", "pedido__tipo", `${m.icono} ${m.nombre}`), crear("strong", "pedido__destino", destino));
+        const items = crear("div", "pedido__items");
+        for (const [id, n] of Object.entries(p.items)) items.appendChild(crear("span", "ficha" + (cantidad(id) >= n ? " ficha--ok" : " ficha--falta"), `${PRODUCTOS[id].icono} ${cantidad(id)}/${n}`));
+        const premio = crear("div", "pedido__premio");
+        premio.append(crear("span", null, `🪙 ${p.monedas}`), crear("span", null, `⭐ ${p.xp}`));
+        const acciones = crear("div", "pedido__acciones");
+        const enviar = crear("button", "boton boton--chico", "Enviar 🚀");
+        enviar.type = "button";
+        enviar.disabled = !listo;
+        enviar.addEventListener("click", () => empezarMinijuego({ tipo: p.tipo, pedido: p }));
+        const tirar = crear("button", "boton boton--chico boton--rojo", "🗑");
+        tirar.type = "button";
+        tirar.title = "Descartar pedido";
+        tirar.addEventListener("click", () => {
+            jugador.pedidos = jugador.pedidos.filter((x) => x !== p);
+            llenarPedidos();
+            guardarJugador();
+            sonido.clic();
+            pintarPedidos();
+        });
+        acciones.append(tirar, enviar);
+        nota.append(items, crear("small", "pedido__rival", `Rival: ${m.algoritmo}`), premio, acciones);
+        return nota;
+    }));
+}
+
+function accionMuelle() {
+    if (jugador.nivel < MINIJUEGOS.carga.nivel) return popupTexto("muelle", "🔒 Muelle mercante", `Las naves mercantes llegan desde el nivel ${MINIJUEGOS.carga.nivel}.`);
+    if (ahora() < jugador.mercante) return popupTexto("muelle", "🛸 Nave mercante", `La próxima nave llega en ${reloj(Math.ceil((jugador.mercante - ahora()) / 1000))}.`);
+    const lotes = lotesMercante();
+    if (!lotes) return popupTexto("muelle", "🛸 Nave mercante", "Quiere comprar, pero necesitás al menos 3 productos distintos en el granero.");
+    empezarMinijuego({ tipo: "carga", lotes });
+}
+function lotesMercante() {
+    const disponibles = mezclar(Object.keys(PRODUCTOS).filter((id) => cantidad(id) > 0)).slice(0, 6);
+    if (disponibles.length < 3) return null;
+    return disponibles.map((id) => {
+        const k = Math.min(cantidad(id), 1 + azar(3));
+        const d = PRODUCTOS[id];
+        return { id, k, lote: [`${d.nombre} ×${k}`, d.peso * k + azar(2), Math.round(d.precio * k * 1.3) + azar(4)] };
+    });
+}
+
+function accionAntena() {
+    if (jugador.nivel < MINIJUEGOS.red.nivel) return popupTexto("antena", "🔒 Antena", `La red estelar se activa en el nivel ${MINIJUEGOS.red.nivel}.`);
+    if (ahora() < jugador.red) return popupTexto("antena", "📡 Red estelar", `La antena se recarga en ${reloj(Math.ceil((jugador.red - ahora()) / 1000))}.`);
+    empezarMinijuego({ tipo: "red" });
+}
+
+/* =============================== Progresión =============================== */
+
+let subidaPendiente = [];
+function sumarXp(n) {
+    jugador.xp += n;
+    while (jugador.xp >= xpParaNivel(jugador.nivel)) {
+        jugador.xp -= xpParaNivel(jugador.nivel);
+        jugador.nivel++;
+        subidaPendiente.push(jugador.nivel);
+    }
+    if (subidaPendiente.length && !tarea) mostrarSubida();
+}
+
+function pintarHud() {
+    $("hudNivel").textContent = jugador.nivel;
+    const necesario = xpParaNivel(jugador.nivel);
+    $("hudXp").style.width = `${Math.min(1, jugador.xp / necesario) * 100}%`;
+    $("hudXpTexto").textContent = `${jugador.xp} / ${necesario}`;
+    $("hudMonedas").textContent = numero(jugador.monedas);
+    $("marcaPedidos").hidden = !jugador.pedidos.some(pedidoListo);
+}
+
+function mostrarSubida() {
+    const niveles = subidaPendiente;
+    subidaPendiente = [];
+    $("subidaNivel").textContent = niveles[niveles.length - 1];
+    const nuevos = [
+        ...Object.values(PRODUCTOS).filter((d) => niveles.includes(d.nivel)).map((d) => [d.icono, d.nombre, d.cultivo ? "Nuevo cultivo" : "Nueva receta"]),
+        ...Object.values(FABRICAS).filter((d) => niveles.includes(d.nivel)).map((d) => ["🏗️", d.nombre, "Nuevo edificio"]),
+        ...Object.values(MINIJUEGOS).filter((d) => niveles.includes(d.nivel)).map((d) => [d.icono, d.nombre, `Rival: ${d.algoritmo}`])
+    ];
+    $("subidaDesbloqueos").replaceChildren(...(nuevos.length
+        ? nuevos.map(([icono, titulo, sub]) => {
+            const d = crear("div", "desbloqueo");
+            d.append(crear("span", "desbloqueo__icono", icono), crear("strong", null, titulo), crear("small", null, sub));
+            return d;
+        })
+        : [crear("p", "desbloqueos__texto", "¡Los pedidos ahora pagan más!")]));
+    granja.reconstruir();
+    sonido.exito();
+    $("subida").hidden = false;
+}
+
+/* =============================== Minijuegos =============================== */
+
+let tarea = null;          // { tipo, pedido?, lotes?, controlador, resultado }
+let controlador = null;    // lo usan las mecánicas de nivel (refrescarHud)
+const FABRICAS_JUEGO = { envio: nivelViaje, segura: nivelViaje, reparto: nivelReparto, carga: nivelCarga, red: nivelRed };
+
+async function empezarMinijuego(t) {
+    sonido.clic();
+    cerrarPopup();
+    for (const id of ["pedidos", "granero", "fabrica", "resultado"]) $(id).hidden = true;
+    tarea = t;
+    const m = MINIJUEGOS[t.tipo];
+    let def;
+    if (t.tipo === "envio") def = { tipo: "viaje", origen: BASE, destino: t.pedido.destino, margen: 1.35 };
+    else if (t.tipo === "segura") { def = { tipo: "segura", origen: BASE, destino: t.pedido.destino, holgura: 1.2 }; }
+    else if (t.tipo === "reparto") def = { tipo: "reparto", base: BASE, paradas: t.pedido.paradas };
+    else if (t.tipo === "carga") {
+        const lotes = t.lotes.map((l) => l.lote);
+        const total = lotes.reduce((s, l) => s + l[1], 0);
+        def = { tipo: "carga", lotes, capacidad: Math.max(Math.max(...lotes.map((l) => l[1])) + 1, Math.round(total * 0.5)) };
+    } else def = { tipo: "red" };
+    t.def = def;
+
+    $("juegoIcono").textContent = m.icono;
+    $("juegoTipo").textContent = `${m.nombre} · rival: ${m.algoritmo}`;
+    $("juegoTitulo").textContent = t.pedido ? (t.pedido.destino ? `Pedido para ${nombre(t.pedido.destino)}` : "Reparto por la galaxia") : m.nombre;
+    $("juegoObjetivo").textContent = "Preparando…";
+    $("indicadores").replaceChildren();
+    $("escena").replaceChildren(crear("p", "estado-carga", "Calculando…"));
+    $("burbujaTexto").textContent = "La computadora de a bordo está pensando…";
+    $("btnOcultarSolucion").hidden = true;
+    $("juego").hidden = false;
+    try {
+        const copia = JSON.parse(JSON.stringify(def));
+        if (t.tipo === "segura") await prepararDef(copia, "segura");
+        if (tarea !== t) return;
+        controlador = FABRICAS_JUEGO[t.tipo](copia);
+        if (controlador.preparar) await controlador.preparar();
+    } catch (e) {
+        avisar(e.message);
+        if (tarea === t) cerrarMinijuego();
+        return;
+    }
+    if (tarea !== t) return;
+    $("juegoObjetivo").textContent = controlador.objetivo;
+    controlador.montar($("escena"));
+    refrescarHud();
+}
+
+function cerrarMinijuego() {
+    if (tarea?.lanzarCohete) { granja.lanzarCohete(); sonido.despegue(); }
+    tarea = null;
+    controlador = null;
+    $("juego").hidden = true;
+    $("resultado").hidden = true;
+    pintarHud();
+    if (subidaPendiente.length) mostrarSubida();
+}
+
+const ICONOS_HUD = {
+    "Combustible": "⛽", "Combustible usado": "⛽", "Saltos disponibles": "🚀", "Peso a bordo": "⚖️",
+    "Valor de la carga": "💰", "Balizas": "📡", "Costo de la red": "💠", "Entregas": "📦"
+};
 function refrescarHud() {
     if (!controlador) return;
     $("indicadores").replaceChildren(...controlador.indicadores().map((d) => {
         const caja = crear("div", "indicador" + (d.bajo ? " indicador--bajo" : "") + (d.ok ? " indicador--ok" : ""));
+        caja.appendChild(crear("span", "indicador__icono", ICONOS_HUD[d.nombre] || "✨"));
         const fila = crear("div", "indicador__fila");
         fila.append(crear("span", "indicador__nombre", d.nombre), crear("span", "indicador__valor", d.valor));
         caja.appendChild(fila);
@@ -947,103 +1893,159 @@ function refrescarHud() {
         }
         return caja;
     }));
-    $("burbujaTexto").textContent = controlador.ayuda();
-    $("btnDeshacer").disabled = !controlador.puedeDeshacer();
+    if (!tarea?.viendoSolucion) $("burbujaTexto").textContent = controlador.ayuda();
+    $("btnDeshacer").disabled = !!tarea?.resultado || !controlador.puedeDeshacer();
 }
 
-async function abrirNivel(i) {
-    const def = NIVELES[i];
-    nivelActual = i;
-    resultado = null;
-    $("resultado").hidden = true;
-    $("btnOcultarSolucion").hidden = true;
-    $("nivelSector").textContent = `${def.mundo.icono} ${def.mundo.nombre} · Nivel ${def.numero}`;
-    $("nivelNombre").textContent = `vs. ${def.mundo.algoritmo}`;
-    $("indicadores").replaceChildren();
-    $("escena").replaceChildren(crear("p", "estado-carga", "Preparando el nivel…"));
-    $("burbujaTexto").textContent = "Calculando…";
-    mostrar("nivel");
-
-    controlador = TIPOS[def.tipo](def);
-    $("nivelObjetivo").textContent = controlador.objetivo;
-    try {
-        if (controlador.preparar) await controlador.preparar();
-    } catch (e) {
-        avisar(e.message);
-        controlador = null;
-        return volverAlMapa();
-    }
-    if (nivelActual !== i) return; // el jugador ya salió
-    controlador.montar($("escena"));
-    refrescarHud();
-}
-
+/** Las mecánicas llaman a esta función al terminar. */
 function terminar(r) {
-    resultado = r;
-    const def = NIVELES[nivelActual];
-    $("btnDeshacer").disabled = true;
-    if (r.exito && r.estrellas > estrellasDe(def.id)) {
-        progreso = { ...progreso, [def.id]: r.estrellas };
-        guardar("odisea.progreso", progreso);
+    const t = tarea;
+    if (!t || t.resultado) return;
+    const botin = { monedas: 0, xp: 0, lineas: [], grado: null };
+    if (r.exito) {
+        const e = Math.max(0, Math.min(1, r.eficiencia));
+        const grado = GRADOS.find((g) => e >= g.minimo);
+        botin.grado = grado;
+        if (t.pedido) {
+            quitar(t.pedido.items);
+            botin.monedas = Math.round(t.pedido.monedas * grado.factor);
+            botin.xp = t.pedido.xp;
+            botin.lineas.push(["Pago del pedido", t.pedido.monedas], [`Ruta ${grado.nombre.replace(/[¡!]/g, "")} x${grado.factor}`, botin.monedas - t.pedido.monedas]);
+            jugador.pedidos = jugador.pedidos.filter((p) => p !== t.pedido);
+            llenarPedidos();
+            jugador.stats.pedidos++;
+            t.lanzarCohete = true;   // despega al volver a la colonia, para que se vea
+        } else if (t.tipo === "carga") {
+            const vendidos = t.lotes.filter((l) => (r.cargados || []).includes(l.lote[0]));
+            const valor = vendidos.reduce((s, l) => s + l.lote[2], 0);
+            for (const l of vendidos) quitar({ [l.id]: l.k });
+            botin.monedas = Math.round(valor * grado.factor);
+            botin.xp = 4 + vendidos.length * 2;
+            botin.lineas.push(["Venta de la carga", valor], [`Carga ${grado.nombre.replace(/[¡!]/g, "")} x${grado.factor}`, botin.monedas - valor]);
+            jugador.mercante = ahora() + ESPERA_MERCANTE;
+            granja.mercante(false);
+            granja.burbuja("muelle", null);
+        } else if (t.tipo === "red") {
+            botin.monedas = Math.round(120 * grado.factor);
+            botin.xp = 30;
+            botin.lineas.push(["Red conectada", 120], [`Red ${grado.nombre.replace(/[¡!]/g, "")} x${grado.factor}`, botin.monedas - 120]);
+            jugador.red = ahora() + ESPERA_RED;
+            granja.burbuja("antena", null);
+        }
+        if (grado.id === "perfecto") jugador.stats.perfectos++;
+        jugador.monedas += botin.monedas;
+        sumarXp(botin.xp);
     }
-    actualizarTotal();
+    guardarJugador();
+    t.resultado = { ...r, botin };
+    pintarHud();
     mostrarResultado();
 }
 
+function contarHasta(el, destino, prefijo) {
+    if (sinAnimacion || destino === 0) { el.textContent = `${prefijo}${destino}`; return; }
+    const inicio = performance.now();
+    const paso = (tt) => {
+        const p = Math.min(1, (tt - inicio) / 900);
+        el.textContent = `${prefijo}${Math.round(destino * (1 - Math.pow(1 - p, 3)))}`;
+        if (p < 1) requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+}
+
 function mostrarResultado() {
-    const r = resultado;
-    const estrellas = $("resultadoEstrellas");
+    const r = tarea.resultado;
+    const { botin } = r;
+    $("resultado").classList.toggle("modal--fallo", !r.exito);
     if (r.exito) {
-        estrellas.replaceChildren(...[0, 1, 2].map((k) => {
-            const s = crear("span", k < r.estrellas ? "on" : "", "★");
+        $("resultadoEstrellas").replaceChildren(...[0, 1, 2].map((k) => {
+            const s = crear("span", k < botin.grado.estrellas ? "on" : "", "★");
             s.style.animationDelay = `${0.15 + k * 0.28}s`;
             return s;
         }));
         sonido.exito();
-        for (let k = 0; k < r.estrellas; k++) setTimeout(() => sonido.estrella(k), 300 + k * 280);
+        for (let k = 0; k < botin.grado.estrellas; k++) setTimeout(() => sonido.estrella(k), 300 + k * 280);
+        setTimeout(() => sonido.moneda(), 1200);
     } else {
-        estrellas.replaceChildren(crear("span", "resultado__icono-fallo", "💥"));
+        $("resultadoEstrellas").replaceChildren(crear("span", "resultado__icono-fallo", "💥"));
     }
-    $("resultadoTitulo").textContent = r.titulo;
-    $("resultadoTexto").textContent = r.texto;
+    $("resultadoTitulo").textContent = r.exito ? botin.grado.nombre : r.titulo;
+    const lista = crear("div", "botin__lineas");
+    for (const [etiqueta, valor] of botin.lineas) {
+        const fila = crear("div", "botin__linea");
+        fila.append(crear("span", null, etiqueta), crear("span", null, `${valor >= 0 ? "+" : ""}${valor}`));
+        lista.appendChild(fila);
+    }
+    const total = crear("div", "botin__total");
+    const monedas = crear("span", "botin__monedas");
+    const xp = crear("span", "botin__xp");
+    total.append(monedas, xp);
+    $("resultadoBotin").replaceChildren(...(botin.lineas.length ? [lista, total] : [crear("p", "botin__fallo", r.texto)]));
+    if (r.exito) { contarHasta(monedas, botin.monedas, "🪙 +"); contarHasta(xp, botin.xp, "⭐ +"); }
     $("resultadoComparacion").replaceChildren(...(r.comparacion || []).map(([etiqueta, valor, tipo]) => {
         const d = crear("div", "dato" + (tipo ? ` dato--${tipo}` : ""));
         d.append(crear("small", null, etiqueta), crear("strong", null, valor));
         return d;
     }));
-    const haySiguiente = nivelActual + 1 < NIVELES.length && desbloqueado(nivelActual + 1);
-    $("btnSiguiente").hidden = !haySiguiente && !(r.exito && nivelActual + 1 === NIVELES.length);
-    $("btnSiguiente").textContent = nivelActual + 1 === NIVELES.length ? "Ver el mapa" : "Siguiente nivel";
+    $("resultadoTexto").textContent = r.texto || "";
     $("btnSolucion").hidden = !r.solucion;
+    $("btnReintentar").hidden = r.exito;
+    $("btnContinuar").textContent = r.exito ? "¡Cobrar!" : "Volver a la colonia";
     $("resultado").hidden = false;
     $("btnOcultarSolucion").hidden = true;
-    ($("btnSiguiente").hidden ? $("btnReintentar") : $("btnSiguiente")).focus({ preventScroll: true });
+    $("btnContinuar").focus({ preventScroll: true });
 }
 
 function verSolucion() {
+    const r = tarea.resultado;
     $("resultado").hidden = true;
     $("btnOcultarSolucion").hidden = false;
-    $("burbujaTexto").textContent = "Así lo resolvió la computadora de a bordo.";
-    resultado.solucion();
-    resultado.solucion = null; // dibujarla una sola vez
+    tarea.viendoSolucion = true;
+    $("burbujaTexto").textContent = `Así lo resolvió ${MINIJUEGOS[tarea.tipo].algoritmo}.`;
+    r.solucion();
+    r.solucion = null;
 }
 
-function volverAlMapa() {
-    nivelActual = -1;
-    controlador = null;
-    $("resultado").hidden = true;
-    $("btnOcultarSolucion").hidden = true;
-    dibujarMapaDeNiveles();
-    mostrar("mapa");
+/* =============================== Reloj del juego (cada segundo) =============================== */
+
+let mercanteVisible = null;
+function revisar() {
+    if (!granja) return;
+    // Fábricas: humo mientras producen, ícono cuando terminan
+    for (const id of Object.keys(FABRICAS)) {
+        const f = jugador.fabricas[id];
+        if (!f) { granja.burbuja(id, null); continue; }
+        if (progreso(f.inicio, PRODUCTOS[f.producto].tiempo) >= 1) granja.burbuja(id, PRODUCTOS[f.producto].icono);
+        else granja.soltarHumo(id);
+    }
+    // Parcelas listas
+    jugador.parcelas.forEach((p, i) => granja.burbuja(`parcela-${i}`, p && progreso(p.inicio, PRODUCTOS[p.producto].tiempo) >= 1 ? PRODUCTOS[p.producto].icono : null));
+    // Nave mercante
+    const presente = jugador.nivel >= MINIJUEGOS.carga.nivel && ahora() >= jugador.mercante;
+    if (presente !== mercanteVisible) {
+        if (mercanteVisible === null) granja.mercanteInmediato(presente);
+        else if (presente) { granja.mercante(true); avisar("🛸 ¡Llegó una nave mercante al muelle!", "ok"); sonido.exito(); }
+        mercanteVisible = presente;
+    }
+    granja.burbuja("muelle", presente ? "🛸" : null);
+    granja.burbuja("antena", jugador.nivel >= MINIJUEGOS.red.nivel && ahora() >= jugador.red ? "📡" : null);
+    granja.burbuja("tablero", jugador.pedidos.some(pedidoListo) ? "✅" : null);
+    pintarHud();
+    if (!$("fabrica").hidden) pintarFabrica();
 }
 
 /* =============================== Inicio =============================== */
 
+function pintarBotonSonido() {
+    $("btnSonido").textContent = sonido.activo ? "🔊" : "🔇";
+    $("btnSonido").setAttribute("aria-pressed", String(sonido.activo));
+}
+
 async function cargarDatos() {
     const estado = $("estadoCarga");
-    estado.hidden = false;
     estado.className = "estado-carga";
-    estado.textContent = "Conectando con la base estelar…";
+    estado.textContent = "Preparando tu colonia…";
+    estado.onclick = null;
     try {
         const [grafo, fw] = await Promise.all([api("/api/grafo"), api("/api/navegacion/todos-contra-todos")]);
         if (!grafo.estaciones.length) throw new Error("La base no tiene estaciones cargadas.");
@@ -1056,37 +2058,87 @@ async function cargarDatos() {
             datos.vecinos.get(r.destino).push({ id: r.origen, costo: r.costoCA });
         }
         datos.distancia = new Map(fw.estaciones.map((e, i) => [e.id, new Map(fw.estaciones.map((f, j) => [f.id, fw.distancias[i][j] ?? Infinity]))]));
-        estado.hidden = true;
     } catch (e) {
         estado.className = "estado-carga estado-carga--error";
-        estado.textContent = `No se pudo cargar el mapa: ${e.message} Tocá acá para reintentar.`;
-        estado.onclick = () => cargarDatos().then(dibujarMapaDeNiveles);
+        estado.textContent = `No se pudo conectar con la galaxia: ${e.message} Tocá acá para reintentar.`;
+        estado.onclick = cargarDatos;
+        return;
     }
-    dibujarMapaDeNiveles();
+    await Promise.race([document.fonts.load('40px "Lilita One"'), esperar(2500)]).catch(() => {});
+    try {
+        granja = crearGranja();
+    } catch (e) {
+        estado.className = "estado-carga estado-carga--error";
+        estado.textContent = "Tu navegador no pudo iniciar los gráficos 3D (WebGL).";
+        return;
+    }
+    llenarPedidos();
+    guardarJugador();
+    granja.alTocar = (o) => {
+        if (!o) { cerrarPopup(); return; }
+        if (modoPlantar && !o.id.startsWith("parcela-")) terminarPlantar();
+        cerrarPopup();
+        o.accion();
+    };
+    granja.alPasar = (o, x, y) => {
+        const t = $("tooltip");
+        t.hidden = !o;
+        if (o) { t.textContent = o.nombre; t.style.left = `${x + 14}px`; t.style.top = `${y + 14}px`; }
+    };
+    granja.alMover = () => { $("tooltip").hidden = true; };
+    granja.alCuadro = posicionarPopup;
+    granja.arrancar();
+    revisar();
+    setInterval(revisar, 1000);
+    $("pantallaCarga").classList.add("pantalla-carga--fuera");
+    setTimeout(() => { $("pantallaCarga").hidden = true; }, 700);
+    if (!leer("colonia.bienvenida", false)) {
+        guardar("colonia.bienvenida", true);
+        setTimeout(() => avisar("¡Bienvenida a tu colonia! Tocá una parcela para plantar, y mirá el tablero de pedidos 📋.", "ok"), 900);
+    }
 }
 
-function pintarBotonSonido() {
-    $("btnSonido").textContent = sonido.activo ? "🔊" : "🔇";
-    $("btnSonido").setAttribute("aria-pressed", String(sonido.activo));
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-    iniciarEstrellas();
+function iniciar() {
     pintarBotonSonido();
-    // El audio solo puede arrancar después de un gesto del usuario
+    pintarHud();
     const desbloquear = () => { sonido.desbloquear(); removeEventListener("pointerdown", desbloquear); removeEventListener("keydown", desbloquear); };
     addEventListener("pointerdown", desbloquear);
     addEventListener("keydown", desbloquear);
+    addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (modoPlantar) terminarPlantar();
+        cerrarPopup();
+        for (const id of ["granero", "fabrica", "pedidos"]) $(id).hidden = true;
+    });
 
     $("btnSonido").addEventListener("click", () => { sonido.alternar(); pintarBotonSonido(); });
-    $("btnLogo").addEventListener("click", volverAlMapa);
-    $("btnVolver").addEventListener("click", volverAlMapa);
-    $("btnDeshacer").addEventListener("click", () => { if (controlador?.puedeDeshacer()) { sonido.clic(); controlador.deshacer(); } });
-    $("btnReiniciar").addEventListener("click", () => { sonido.clic(); abrirNivel(nivelActual); });
-    $("btnReintentar").addEventListener("click", () => abrirNivel(nivelActual));
-    $("btnSiguiente").addEventListener("click", () => (nivelActual + 1 < NIVELES.length ? abrirNivel(nivelActual + 1) : volverAlMapa()));
+    $("btnPedidos").addEventListener("click", abrirPedidos);
+    $("btnGranero").addEventListener("click", abrirGranero);
+    $("btnBandaListo").addEventListener("click", terminarPlantar);
+    for (const b of document.querySelectorAll("[data-cerrar]")) b.addEventListener("click", () => { sonido.clic(); $(b.dataset.cerrar).hidden = true; fabricaAbierta = b.dataset.cerrar === "fabrica" ? null : fabricaAbierta; });
+    $("btnAmpliar").addEventListener("click", () => {
+        const costo = costoAmpliar();
+        if (jugador.monedas < costo) return;
+        jugador.monedas -= costo;
+        jugador.capacidad += 20;
+        guardarJugador();
+        sonido.moneda();
+        pintarGranero();
+        pintarHud();
+    });
+    $("btnCerrarJuego").addEventListener("click", () => { sonido.clic(); cerrarMinijuego(); });
+    $("btnDeshacer").addEventListener("click", () => { if (controlador?.puedeDeshacer() && !tarea?.resultado) { sonido.clic(); controlador.deshacer(); } });
+    $("btnReiniciar").addEventListener("click", () => { if (tarea) { const t = { ...tarea, resultado: null, viendoSolucion: false }; empezarMinijuego(t); } });
+    $("btnReintentar").addEventListener("click", () => { const t = { ...tarea, resultado: null, viendoSolucion: false }; empezarMinijuego(t); });
+    $("btnContinuar").addEventListener("click", () => { sonido.clic(); cerrarMinijuego(); });
     $("btnSolucion").addEventListener("click", verSolucion);
-    $("btnOcultarSolucion").addEventListener("click", mostrarResultado);
+    $("btnOcultarSolucion").addEventListener("click", () => { tarea.viendoSolucion = false; mostrarResultado(); });
+    $("btnSubidaOk").addEventListener("click", () => { sonido.clic(); $("subida").hidden = true; });
 
     cargarDatos();
-});
+}
+
+// Para depurar desde la consola del navegador.
+window.colonia = { get jugador() { return jugador; }, get granja() { return granja; }, empezarMinijuego, guardarJugador, revisar };
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar); else iniciar();
