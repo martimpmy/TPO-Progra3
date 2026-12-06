@@ -876,7 +876,7 @@ const GRADOS = [
 const BASE = "SOL";
 const PARCELAS = 6;
 const ESPERA_MERCANTE = 90 * 1000;
-const ESPERA_RED = 5 * 60 * 1000;
+const ESPERA_RED = 30 * 1000;
 const xpParaNivel = (n) => 10 + (n - 1) * 10;
 const iconoDeLote = (texto) => Object.values(PRODUCTOS).find((p) => texto.startsWith(p.nombre))?.icono;
 
