@@ -277,7 +277,8 @@ body { margin: 0; color: var(--texto); font-family: var(--sans); font-weight: 70
 .carril--solucion { stroke: var(--verde-1); stroke-width: 8; stroke-dasharray: 14 10; animation: fluir 0.7s linear infinite; filter: drop-shadow(0 3px 0 var(--verde-3)); }
 .carril--alerta { stroke: var(--rojo-2); stroke-width: 9; stroke-dasharray: none; }
 @keyframes fluir { to { stroke-dashoffset: -26; } }
-.carril-clic { stroke: transparent; stroke-width: 24; cursor: pointer; }
+.carril-clic { stroke: transparent; stroke-width: 56; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.carril-clic:hover { stroke: rgba(111, 243, 255, 0.18); }
 .costo rect { fill: #fff; stroke: #170f3a; stroke-width: 3; }
 .costo text { fill: #241a52; font-family: var(--titulo); font-size: 15px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .costo--activo rect { fill: var(--oro-1); }
