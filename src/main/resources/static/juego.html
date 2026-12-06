@@ -24,7 +24,7 @@
   <header class="hud">
     <div class="perfil" title="Nivel de la colonia">
       <div class="perfil__estrella"><span id="hudNivel">1</span></div>
-      <div class="perfil__xp"><div id="hudXp" class="perfil__xp-relleno"></div><span id="hudXpTexto">0 / 30</span></div>
+      <div class="perfil__xp"><div id="hudXp" class="perfil__xp-relleno"></div><span id="hudXpTexto">0 / 10</span></div>
     </div>
     <div class="hud__derecha">
       <div class="moneda"><span class="moneda__icono" aria-hidden="true">🪙</span><span id="hudMonedas">0</span></div>
@@ -35,7 +35,8 @@
   <nav class="botonera" aria-label="Accesos">
     <button id="btnPedidos" class="redondo" type="button"><span aria-hidden="true">📋</span><small>Pedidos</small><i id="marcaPedidos" class="globito" hidden>!</i></button>
     <button id="btnGranero" class="redondo" type="button"><span aria-hidden="true">🏚️</span><small>Granero</small></button>
-    <a class="redondo redondo--chico" href="/" title="Consola técnica"><span aria-hidden="true">🛠️</span></a>
+    <button id="btnConstruir" class="redondo" type="button"><span aria-hidden="true">🏗️</span><small>Construir</small></button>
+    <a class="redondo redondo--chico" href="/" title="Consola técnica (API)" aria-label="Consola técnica"><span aria-hidden="true">🖥️</span></a>
   </nav>
 
   <div id="banda" class="banda" hidden>
@@ -59,6 +60,15 @@
       </div>
       <div id="graneroItems" class="inventario"></div>
       <button id="btnAmpliar" class="boton boton--oro" type="button"></button>
+    </div>
+  </div>
+
+  <!-- ================= Construir ================= -->
+  <div id="construir" class="modal" hidden>
+    <div class="panel" role="dialog" aria-labelledby="construirTitulo">
+      <h3 id="construirTitulo" class="cinta">Construir</h3>
+      <button class="cerrar" type="button" data-cerrar="construir" aria-label="Cerrar">✕</button>
+      <div id="construirLista" class="recetas"></div>
     </div>
   </div>
 
@@ -133,6 +143,6 @@
   </div>
 
   <div id="avisos" class="avisos" aria-live="assertive"></div>
-  <script type="module" src="/js/juego.js?v=7"></script>
+  <script type="module" src="/js/juego.js?v=9"></script>
 </body>
 </html>

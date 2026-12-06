@@ -847,14 +847,14 @@ async function prepararDef(def, tipo) {
 /* =============================== Catálogo de la colonia =============================== */
 
 const PRODUCTOS = {
-    trigo: { nombre: "Trigo estelar", icono: "🌾", nivel: 1, tiempo: 15, precio: 3, peso: 1, xp: 1, cultivo: true },
-    cristal: { nombre: "Cristal de cuarzo", icono: "💎", nivel: 1, tiempo: 30, precio: 6, peso: 2, xp: 2, cultivo: true },
-    hongo: { nombre: "Hongo lunar", icono: "🍄", nivel: 2, tiempo: 45, precio: 9, peso: 1, xp: 3, cultivo: true },
-    pan: { nombre: "Pan estelar", icono: "🍞", nivel: 1, tiempo: 20, precio: 14, peso: 2, xp: 3, fabrica: "horno", receta: { trigo: 3 } },
-    torta: { nombre: "Torta de hongos", icono: "🥧", nivel: 3, tiempo: 35, precio: 30, peso: 3, xp: 6, fabrica: "horno", receta: { trigo: 2, hongo: 2 } },
-    lingote: { nombre: "Lingote de cuarzo", icono: "🧱", nivel: 2, tiempo: 40, precio: 20, peso: 4, xp: 5, fabrica: "refineria", receta: { cristal: 2 } },
-    joya: { nombre: "Joya estelar", icono: "💍", nivel: 4, tiempo: 60, precio: 48, peso: 1, xp: 9, fabrica: "refineria", receta: { lingote: 1, cristal: 2 } },
-    elixir: { nombre: "Elixir lunar", icono: "🧪", nivel: 3, tiempo: 50, precio: 34, peso: 2, xp: 7, fabrica: "laboratorio", receta: { hongo: 2, cristal: 1 } }
+    trigo: { nombre: "Trigo estelar", icono: "🌾", nivel: 1, tiempo: 5, precio: 3, peso: 1, xp: 1, cultivo: true },
+    cristal: { nombre: "Cristal de cuarzo", icono: "💎", nivel: 1, tiempo: 10, precio: 6, peso: 2, xp: 2, cultivo: true },
+    hongo: { nombre: "Hongo lunar", icono: "🍄", nivel: 2, tiempo: 15, precio: 9, peso: 1, xp: 3, cultivo: true },
+    pan: { nombre: "Pan estelar", icono: "🍞", nivel: 1, tiempo: 8, precio: 14, peso: 2, xp: 3, fabrica: "horno", receta: { trigo: 3 } },
+    torta: { nombre: "Torta de hongos", icono: "🥧", nivel: 3, tiempo: 12, precio: 30, peso: 3, xp: 6, fabrica: "horno", receta: { trigo: 2, hongo: 2 } },
+    lingote: { nombre: "Lingote de cuarzo", icono: "🧱", nivel: 2, tiempo: 12, precio: 20, peso: 4, xp: 5, fabrica: "refineria", receta: { cristal: 2 } },
+    joya: { nombre: "Joya estelar", icono: "💍", nivel: 4, tiempo: 20, precio: 48, peso: 1, xp: 9, fabrica: "refineria", receta: { lingote: 1, cristal: 2 } },
+    elixir: { nombre: "Elixir lunar", icono: "🧪", nivel: 3, tiempo: 15, precio: 34, peso: 2, xp: 7, fabrica: "laboratorio", receta: { hongo: 2, cristal: 1 } }
 };
 const FABRICAS = {
     horno: { nombre: "Horno solar", nivel: 1 },
@@ -877,7 +877,7 @@ const BASE = "SOL";
 const PARCELAS = 6;
 const ESPERA_MERCANTE = 90 * 1000;
 const ESPERA_RED = 5 * 60 * 1000;
-const xpParaNivel = (n) => 30 + (n - 1) * 40;
+const xpParaNivel = (n) => 10 + (n - 1) * 10;
 const iconoDeLote = (texto) => Object.values(PRODUCTOS).find((p) => texto.startsWith(p.nombre))?.icono;
 
 /* =============================== Estado del jugador =============================== */
@@ -1687,6 +1687,26 @@ function pintarFabrica() {
     }));
 }
 
+const ICONOS_FABRICA = { horno: "☀️", refineria: "⚙️", laboratorio: "🔬" };
+function abrirConstruir() {
+    sonido.clic();
+    $("construirLista").replaceChildren(...Object.entries(FABRICAS).map(([id, fab]) => {
+        const libre = desbloqueado(fab);
+        const tarjeta = crear("div", "receta" + (libre ? "" : " receta--bloqueada"));
+        const titulo = crear("div", "receta__titulo");
+        titulo.append(crear("span", "receta__icono", ICONOS_FABRICA[id] || "🏭"), crear("strong", null, fab.nombre),
+            crear("small", null, libre ? "Construida" : `Se construye en nivel ${fab.nivel}`));
+        const produce = Object.values(PRODUCTOS).filter((d) => d.fabrica === id).map((d) => d.icono).join(" ");
+        const boton = crear("button", "boton boton--chico", libre ? "Abrir" : `🔒 Nivel ${fab.nivel}`);
+        boton.type = "button";
+        boton.disabled = !libre;
+        boton.addEventListener("click", () => { $("construir").hidden = true; abrirFabrica(id); });
+        tarjeta.append(titulo, crear("div", "receta__ingredientes", produce ? `Produce: ${produce}` : ""), boton);
+        return tarjeta;
+    }));
+    $("construir").hidden = false;
+}
+
 function abrirGranero() {
     sonido.clic();
     pintarGranero();
@@ -2114,6 +2134,7 @@ function iniciar() {
     $("btnSonido").addEventListener("click", () => { sonido.alternar(); pintarBotonSonido(); });
     $("btnPedidos").addEventListener("click", abrirPedidos);
     $("btnGranero").addEventListener("click", abrirGranero);
+    $("btnConstruir").addEventListener("click", abrirConstruir);
     $("btnBandaListo").addEventListener("click", terminarPlantar);
     for (const b of document.querySelectorAll("[data-cerrar]")) b.addEventListener("click", () => { sonido.clic(); $(b.dataset.cerrar).hidden = true; fabricaAbierta = b.dataset.cerrar === "fabrica" ? null : fabricaAbierta; });
     $("btnAmpliar").addEventListener("click", () => {
