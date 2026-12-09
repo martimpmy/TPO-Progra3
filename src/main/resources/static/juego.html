@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
-  <link rel="stylesheet" href="/css/juego.css?v=9">
+  <link rel="stylesheet" href="/css/juego.css?v=10">
   <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 </head>
 <body>
@@ -36,7 +36,6 @@
     <button id="btnPedidos" class="redondo" type="button"><span aria-hidden="true">📋</span><small>Pedidos</small><i id="marcaPedidos" class="globito" hidden>!</i></button>
     <button id="btnGranero" class="redondo" type="button"><span aria-hidden="true">🏚️</span><small>Granero</small></button>
     <button id="btnConstruir" class="redondo" type="button"><span aria-hidden="true">🏗️</span><small>Construir</small></button>
-    <a class="redondo redondo--chico" href="/" title="Consola técnica (API)" aria-label="Consola técnica"><span aria-hidden="true">🖥️</span></a>
   </nav>
 
   <div id="banda" class="banda" hidden>
@@ -58,6 +57,18 @@
         <div class="capacidad__barra"><div id="graneroBarra" class="capacidad__relleno"></div></div>
         <span id="graneroTexto"></span>
       </div>
+      <div class="ordenar">
+        <label>Ordenar por
+          <select id="graneroCriterio">
+            <option value="valor">Valor</option>
+            <option value="peso">Peso</option>
+            <option value="ratio">Valor / peso</option>
+          </select>
+        </label>
+        <button id="btnQuick" class="boton boton--chico" type="button">QuickSort</button>
+        <button id="btnMerge" class="boton boton--chico" type="button">MergeSort</button>
+      </div>
+      <p id="graneroOrden" class="ordenar__nota"></p>
       <div id="graneroItems" class="inventario"></div>
       <button id="btnAmpliar" class="boton boton--oro" type="button"></button>
     </div>
@@ -143,6 +154,6 @@
   </div>
 
   <div id="avisos" class="avisos" aria-live="assertive"></div>
-  <script type="module" src="/js/juego.js?v=10"></script>
+  <script type="module" src="/js/juego.js?v=12"></script>
 </body>
 </html>

@@ -621,7 +621,9 @@ function nivelCarga(def) {
 }
 
 /** Tender balizas hasta conectar todas las estaciones (Kruskal). */
-function nivelRed() {
+function nivelRed(def) {
+    const metodo = def.metodo === "prim" ? "prim" : "kruskal";
+    const rival = metodo === "prim" ? "Prim" : "Kruskal";
     const ids = () => [...datos.nombre.keys()];
     let mapa, elegidos;
     let cerrado = false;
@@ -669,7 +671,7 @@ function nivelRed() {
             cerrado = true;
             let r;
             try {
-                r = await api("/api/red/mst?metodo=kruskal");
+                r = await api(`/api/red/mst?metodo=${metodo}`);
             } catch (e) {
                 cerrado = false;
                 return avisar(e.message);
@@ -679,8 +681,10 @@ function nivelRed() {
                 exito: true,
                 eficiencia: r.costoTotalMST / mio,
                 titulo: mio === r.costoTotalMST ? "¡Red perfecta!" : "¡Red conectada!",
-                texto: "Kruskal ordena los carriles del más barato al más caro y tiende cada uno salvo que cierre un ciclo (lo detecta con Union-Find).",
-                comparacion: [["Tu red", `${mio} CA`, "jugador"], ["Kruskal", `${r.costoTotalMST} CA`, "maquina"]],
+                texto: metodo === "prim"
+                    ? "Prim arranca en una estación y en cada paso suma el carril más barato que conecta el árbol con una estación nueva (usa una cola de prioridad)."
+                    : "Kruskal ordena los carriles del más barato al más caro y tiende cada uno salvo que cierre un ciclo (lo detecta con Union-Find).",
+                comparacion: [["Tu red", `${mio} CA`, "jugador"], [rival, `${r.costoTotalMST} CA`, "maquina"]],
                 solucion() {
                     for (const arista of r.aristasSeleccionadas) mapa.carril(datos.idDe.get(arista.origen), datos.idDe.get(arista.destino), "carril--solucion", true);
                 }
@@ -866,7 +870,7 @@ const MINIJUEGOS = {
     carga: { nombre: "Nave mercante", icono: "🛸", algoritmo: "Mochila 0/1", nivel: 2 },
     segura: { nombre: "Envío frágil", icono: "🛡️", algoritmo: "Backtracking", nivel: 3 },
     reparto: { nombre: "Crucero de reparto", icono: "🧭", algoritmo: "Branch & Bound", nivel: 4 },
-    red: { nombre: "Red estelar", icono: "📡", algoritmo: "Kruskal", nivel: 5 }
+    red: { nombre: "Red estelar", icono: "📡", algoritmo: "Prim / Kruskal", nivel: 5 }
 };
 const GRADOS = [
     { id: "perfecto", nombre: "¡PERFECTO!", minimo: 0.9999, estrellas: 3, factor: 1.5 },
@@ -907,12 +911,10 @@ const desbloqueado = (cosa) => cosa.nivel <= jugador.nivel;
 
 /* =============================== Pedidos =============================== */
 
-function generarPedido() {
+const tiposPedido = () => ["envio", "segura", "reparto"].filter((t) => jugador.nivel >= MINIJUEGOS[t].nivel);
+function generarPedido(tipoForzado) {
     const n = jugador.nivel;
-    const tipos = ["envio", "envio"];
-    if (n >= MINIJUEGOS.segura.nivel) tipos.push("segura");
-    if (n >= MINIJUEGOS.reparto.nivel) tipos.push("reparto");
-    const tipo = unoDe(tipos);
+    const tipo = tipoForzado || unoDe(tiposPedido());
     const disponibles = Object.keys(PRODUCTOS).filter((p) => desbloqueado(PRODUCTOS[p]));
     const variedad = tipo === "reparto" ? Math.min(3, disponibles.length) : 1 + azar(Math.min(3, 1 + Math.floor(n / 2)));
     const items = {};
@@ -932,6 +934,17 @@ function generarPedido() {
     return pedido;
 }
 function llenarPedidos() {
+    // Primero un pedido de cada minijuego desbloqueado que falte en el tablero; después, al azar.
+    for (const t of tiposPedido()) {
+        if (jugador.pedidos.some((p) => p.tipo === t)) continue;
+        if (jugador.pedidos.length >= 3) {
+            // Tablero lleno: se reemplaza un pedido de un tipo repetido.
+            const i = jugador.pedidos.findIndex((p) => jugador.pedidos.filter((q) => q.tipo === p.tipo).length > 1);
+            if (i < 0) break;
+            jugador.pedidos.splice(i, 1);
+        }
+        jugador.pedidos.push(generarPedido(t));
+    }
     while (jugador.pedidos.length < 3) jugador.pedidos.push(generarPedido());
 }
 const pedidoListo = (p) => tiene(p.items);
@@ -1707,6 +1720,26 @@ function abrirConstruir() {
     $("construir").hidden = false;
 }
 
+let ordenGranero = null;
+async function ordenarGranero(algoritmo) {
+    const criterio = $("graneroCriterio").value;
+    const items = Object.entries(PRODUCTOS).filter(([id]) => cantidad(id) > 0);
+    if (items.length < 2) { $("graneroOrden").textContent = "Necesitás al menos 2 productos distintos para ordenar."; return; }
+    // Cada producto se manda como mineral: peso y valor del lote que hay en el granero.
+    const cuerpo = items.map(([id, d]) => ({ nombre: d.nombre, peso: d.peso * cantidad(id), valor: d.precio * cantidad(id) }));
+    sonido.clic();
+    try {
+        const r = await enviarJson(`/api/minerales/ordenar?algoritmo=${algoritmo}&criterio=${criterio}&direccion=desc`, cuerpo);
+        const lista = r.resultado || [];
+        ordenGranero = lista.map((m) => m.nombre);
+        const textoCriterio = { valor: "valor total", peso: "peso total", ratio: "valor por tonelada" }[criterio];
+        $("graneroOrden").textContent = `${r.algoritmoUtilizado || algoritmo}: ordenado por ${textoCriterio}, de mayor a menor.`;
+        pintarGranero();
+    } catch (e) {
+        $("graneroOrden").textContent = e.message;
+    }
+}
+
 function abrirGranero() {
     sonido.clic();
     pintarGranero();
@@ -1716,7 +1749,12 @@ const costoAmpliar = () => 60 + (jugador.capacidad - 40) * 4;
 function pintarGranero() {
     $("graneroBarra").style.width = `${Math.min(1, ocupado() / jugador.capacidad) * 100}%`;
     $("graneroTexto").textContent = `${ocupado()} / ${jugador.capacidad}`;
-    const items = Object.entries(PRODUCTOS).filter(([id]) => cantidad(id) > 0);
+    let items = Object.entries(PRODUCTOS).filter(([id]) => cantidad(id) > 0);
+    if (ordenGranero) {
+        const pos = new Map(ordenGranero.map((n, i) => [n, i]));
+        items = items.filter(([, d]) => pos.has(d.nombre)).sort(([, a], [, b]) => pos.get(a.nombre) - pos.get(b.nombre))
+            .concat(items.filter(([, d]) => !pos.has(d.nombre)));
+    }
     $("graneroItems").replaceChildren(...(items.length ? items.map(([id, d]) => {
         const c = crear("div", "item");
         c.title = d.nombre;
@@ -1853,11 +1891,14 @@ async function empezarMinijuego(t) {
         const lotes = t.lotes.map((l) => l.lote);
         const total = lotes.reduce((s, l) => s + l[1], 0);
         def = { tipo: "carga", lotes, capacidad: Math.max(Math.max(...lotes.map((l) => l[1])) + 1, Math.round(total * 0.5)) };
-    } else def = { tipo: "red" };
+    } else {
+        jugador.redPrim = !jugador.redPrim;
+        def = { tipo: "red", metodo: jugador.redPrim ? "prim" : "kruskal" };
+    }
     t.def = def;
 
     $("juegoIcono").textContent = m.icono;
-    $("juegoTipo").textContent = `${m.nombre} · rival: ${m.algoritmo}`;
+    $("juegoTipo").textContent = `${m.nombre} · rival: ${def.metodo ? (def.metodo === "prim" ? "Prim" : "Kruskal") : m.algoritmo}`;
     $("juegoTitulo").textContent = t.pedido ? (t.pedido.destino ? `Pedido para ${nombre(t.pedido.destino)}` : "Reparto por la galaxia") : m.nombre;
     $("juegoObjetivo").textContent = "Preparando…";
     $("indicadores").replaceChildren();
@@ -2134,6 +2175,8 @@ function iniciar() {
     $("btnSonido").addEventListener("click", () => { sonido.alternar(); pintarBotonSonido(); });
     $("btnPedidos").addEventListener("click", abrirPedidos);
     $("btnGranero").addEventListener("click", abrirGranero);
+    $("btnQuick").addEventListener("click", () => ordenarGranero("quicksort"));
+    $("btnMerge").addEventListener("click", () => ordenarGranero("mergesort"));
     $("btnConstruir").addEventListener("click", abrirConstruir);
     $("btnBandaListo").addEventListener("click", terminarPlantar);
     for (const b of document.querySelectorAll("[data-cerrar]")) b.addEventListener("click", () => { sonido.clic(); $(b.dataset.cerrar).hidden = true; fabricaAbierta = b.dataset.cerrar === "fabrica" ? null : fabricaAbierta; });

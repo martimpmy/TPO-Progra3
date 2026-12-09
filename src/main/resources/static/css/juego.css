@@ -425,3 +425,8 @@ body { margin: 0; color: var(--texto); font-family: var(--sans); font-weight: 70
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Ordenar el granero (QuickSort / MergeSort) */
+.ordenar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; font-weight: 800; }
+.ordenar select { margin-left: 6px; padding: 4px 8px; border-radius: 8px; font: inherit; }
+.ordenar__nota { margin: 0 0 8px; min-height: 1.2em; font-size: 0.85rem; opacity: 0.85; }
